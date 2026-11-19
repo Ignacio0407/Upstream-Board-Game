@@ -1,0 +1,71 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Search and Filtering Lifecycle: SearchBar with LRU Cache
+
+actor "User" as User
+participant "SearchBar (UI)" as View
+participant "useSearchEngine (Hook)" as SearchHook
+participant "LRUCache (Memory)" as Cache
+participant "searchEngine (Core)" as SearchCore
+participant "ListGenerator (Container)" as ParentView
+
+== 1. Input Capture and Debounce Timer ==
+
+User -> View: Enters search query (e.g. "name:admin")
+View -> View: setInputValue("name:admin")
+
+loop During debounce window (300 ms)
+    User -> View: Continuous character input
+    View -> View: Reset timer
+end
+
+... 300 ms window elapsed without new input ...
+
+View -> SearchHook: executeSearch("name:admin")
+activate SearchHook
+
+== 2. LRU Cache Query ==
+
+SearchHook -> SearchHook: Generate query key: JSON.stringify({query, options})
+SearchHook -> Cache: get(queryKey)
+activate Cache
+
+alt Cache Hit
+    Cache --> SearchHook: Returns previously calculated results
+else Cache Miss
+    Cache --> SearchHook: null / undefined
+    deactivate Cache
+    
+    == 3. Search Engine Execution ==
+    
+    SearchHook -> SearchCore: searchData(dataset, query, options)
+    activate SearchCore
+    
+    SearchCore -> SearchCore: Evaluate search criteria over collection
+    note right of SearchCore
+      Parses query (field and term), normalizes
+      strings, and resolves nested property paths.
+    end note
+    
+    SearchCore --> SearchHook: filteredResults
+    deactivate SearchCore
+    
+    SearchHook -> Cache: put(queryKey, filteredResults) [LRU eviction if capacity exceeded]
+end
+
+SearchHook --> View: onSearchResults(filteredResults)
+deactivate SearchHook
+
+View -> ParentView: onFilterChange(filteredResults)
+ParentView -> ParentView: setFilteredData(filteredResults)
+ParentView -> User: Renders paginated view with results
+
+@enduml

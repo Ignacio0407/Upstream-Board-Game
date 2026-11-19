@@ -1,0 +1,76 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Global Security Lifecycle: JWT Authentication, Local Persistence, and Multi-Protocol Authorization
+
+actor "User" as User
+participant "Login.tsx (Frontend)" as LoginView
+participant "tokenService (LocalStorage)" as TokenStorage
+participant "AuthController" as AuthAPI
+participant "AuthenticationManager" as AuthManager
+participant "JwtUtils" as JWTService
+participant "AuthTokenFilter (REST)" as RESTFilter
+participant "WebSocketSecurityInterceptor (STOMP)" as WSInterceptor
+participant "Controllers / Broker" as ProtectedResources
+
+== 1. Initial Authentication and Token Issuance ==
+
+User -> LoginView: Enters credentials (username and password)
+LoginView -> AuthAPI: POST /api/v1/auth/signin\n[Payload: LoginRequest { username, password }]
+activate AuthAPI
+
+AuthAPI -> AuthManager: authenticate(UsernamePasswordAuthenticationToken)
+AuthManager --> AuthAPI: Authentication (Authenticated UserDetails)
+
+AuthAPI -> JWTService: generateJwtToken(authentication)
+JWTService --> AuthAPI: jwtString (Token signed with HMAC-SHA256)
+
+AuthAPI --> LoginView: 200 OK [JwtResponse { token, id, username, roles }]
+deactivate AuthAPI
+
+LoginView -> TokenStorage: setLocalAccessToken(token)
+LoginView -> User: Redirects to main dashboard (/dashboard)
+
+== 2. Protected REST Endpoint Consumption ==
+
+User -> LoginView: Navigates to protected section (e.g. /matches/dashboard)
+LoginView -> RESTFilter: GET /api/v1/matches/dashboard\n[Header: Authorization: Bearer <token>]
+activate RESTFilter
+
+RESTFilter -> JWTService: validateJwtToken(token)
+RESTFilter -> JWTService: getUserNameFromJwtToken(token)
+RESTFilter -> RESTFilter: Establish authenticated security context
+
+RESTFilter -> ProtectedResources: Dispatches request to controller
+ProtectedResources --> RESTFilter: 200 OK [DashboardMatchDTO[]]
+RESTFilter --> LoginView: 200 OK [Protected data]
+deactivate RESTFilter
+
+== 3. Secure WebSocket Session Establishment ==
+
+LoginView -> WSInterceptor: STOMP Frame: CONNECT\n[Native Header: Authorization: Bearer <token>]
+activate WSInterceptor
+
+ref over WSInterceptor, JWTService
+  STOMP authentication and channel defenses
+  according to Diagram 17 (WebSocket Security)
+end ref
+
+WSInterceptor --> ProtectedResources: Authorizes STOMP channel opening
+deactivate WSInterceptor
+
+ProtectedResources --> LoginView: STOMP Frame: CONNECTED
+
+note over LoginView, ProtectedResources
+  From this point forward, the client is authenticated
+  for both the HTTP REST channel and the bidirectional STOMP channel.
+end note
+
+@enduml

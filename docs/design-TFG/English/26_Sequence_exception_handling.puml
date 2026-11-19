@@ -1,0 +1,64 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Centralized Exception Handling with Spring Boot (@RestControllerAdvice)
+
+actor "Client (Frontend)" as Client
+participant "DispatcherServlet (Spring MVC)" as Dispatcher
+participant "SalmonMatchController" as Controller
+participant "SalmonMatchService" as ServiceLayer
+participant "ExceptionHandlerController (@RestControllerAdvice)" as AdviceHandler
+
+== 1. Request and Business Conflict Detection ==
+
+Client -> Dispatcher: PATCH /api/v1/salmonMatches/move-batch/{id}\n[Payload with invalid moves]
+activate Dispatcher
+
+Dispatcher -> Controller: updateCoordinateBatch(id, moves)
+activate Controller
+
+Controller -> ServiceLayer: updateCoordinateBatch(id, moves)
+activate ServiceLayer
+
+ServiceLayer -> ServiceLayer: validateMoveRules(move)
+note right
+  Cost is detected to exceed
+  the player's energy balance.
+end note
+
+ServiceLayer --[#red]> Controller: throw new InsufficientEnergyException("Not enough energy")
+deactivate ServiceLayer
+
+Controller --[#red]> Dispatcher: Unhandled exception propagation
+deactivate Controller
+
+== 2. Cross-Cutting Interception and Response Mapping ==
+
+Dispatcher -> AdviceHandler: Resolve exception via HandlerExceptionResolver
+activate AdviceHandler
+note over AdviceHandler
+  @ExceptionHandler(InsufficientEnergyException.class)
+  Transforms the exception into a structured response.
+end note
+
+AdviceHandler -> AdviceHandler: buildErrorMessage(HttpStatus.BAD_REQUEST, exception.getMessage())
+AdviceHandler --> Dispatcher: ResponseEntity (400 Bad Request, { "message": "Not enough energy" })
+deactivate AdviceHandler
+
+Dispatcher --> Client: HTTP 400 Bad Request\n{ "message": "Not enough energy", "status": 400 }
+deactivate Dispatcher
+
+Client -> Client: Renders error notification and executes local state rollback
+
+note over Client, AdviceHandler
+  Cross-cutting error interception and serialization mechanism (@RestControllerAdvice).
+end note
+
+@enduml

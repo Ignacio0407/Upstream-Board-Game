@@ -1,0 +1,63 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Chat Integration: Transactional REST Ingestion and Reactive STOMP Broadcast
+
+actor "Player A" as UserA
+participant "Chat.tsx (Frontend)" as ClientA
+participant "MessageController" as Controller
+participant "MessageService" as ServiceLayer
+participant "MessageRepository" as Repository
+participant "SimpMessagingTemplate" as StompBroker
+participant "Match Clients" as RemoteClients
+
+== 1. Message Composition and Dispatch ==
+
+UserA -> ClientA: Enters text and clicks "Send"
+ClientA -> Controller: POST /api/v1/messages/send\n[Header: Authorization: Bearer <jwt>]\n[Payload: { playerId, playerName, matchId, content }]
+activate Controller
+
+== 2. Processing and Transactional Persistence ==
+
+Controller -> ServiceLayer: saveAndSend(messageDTO)
+activate ServiceLayer
+
+ServiceLayer -> ServiceLayer: sanitizeContent(content)
+note right
+  Prevents XSS attacks by sanitizing
+  message body before persisting.
+end note
+
+ServiceLayer -> ServiceLayer: Instantiate and map Message entity
+ServiceLayer -> Repository: save(message)
+activate Repository
+Repository --> ServiceLayer: Persisted Message
+deactivate Repository
+
+ServiceLayer -> ServiceLayer: Convert entity to broadcast DTO
+
+== 3. Reactive Broadcast to Room ==
+
+ServiceLayer -> StompBroker: convertAndSend("/topic/chat/" + matchId, dtoToSend)
+deactivate ServiceLayer
+
+Controller --> ClientA: 200 OK
+deactivate Controller
+
+StompBroker -> ClientA: STOMP frame on /topic/chat/{matchId}\n[Payload: MessageDTO]
+StompBroker -> RemoteClients: STOMP frame on /topic/chat/{matchId}\n[Payload: MessageDTO]
+
+ClientA -> ClientA: Append message to conversation
+RemoteClients -> RemoteClients: Append message to conversation
+
+ClientA -> UserA: Displays message in chat panel
+RemoteClients -> RemoteClients: Updates chat panel
+
+@enduml

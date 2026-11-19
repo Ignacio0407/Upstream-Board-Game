@@ -1,0 +1,115 @@
+@startuml
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam linetype ortho
+
+title Modular Frontend Component Architecture (React + TypeScript)
+
+package "Routing and Access Control Layer" #E3F2FD {
+    component "App.tsx\n(Root Router)" as App
+    component "PrivateRoute.tsx\n(Auth Guard)" as PrivateRoute
+    component "AppNavbar.tsx\n(Navigation Bar)" as Navbar
+    component "ErrorBoundary\n(Error Catching)" as ErrorBoundary
+}
+
+package "Authentication Modules" #FFF9C4 {
+    component "Login.tsx" as Login
+    component "Register.tsx" as Register
+    component "Logout.tsx" as Logout
+}
+
+package "Main Game Views" #FFF3E0 {
+    component "Home.tsx" as Home
+    component "Dashboard.tsx\n(Active Matches)" as Dashboard
+    component "CreateGame.tsx\n(Lobby Creation)" as CreateGame
+    component "Lobby.tsx\n(Waiting Room)" as Lobby
+    component "Game.tsx\n(Game Board)" as Game
+    component "EndGame.tsx\n(Podium and Summary)" as EndGame
+    component "Rules.tsx\n(Rules Manual)" as Rules
+}
+
+package "Administration and Statistics Views" #EDE7F6 {
+    component "UserListAdmin.tsx\n(Users)" as AdminUsers
+    component "AchievementList.tsx\n(Achievements)" as AchievementsList
+    component "AchievementEdit.tsx" as AchievementEdit
+    component "AchievementCreate.tsx" as AchievementCreate
+    component "DoNotHackMyApp.tsx\n(Security Wall)" as SecurityWall
+}
+
+package "Client-Side Game Engine (src/match)" #E8F5E9 {
+    component "calculateValidMoves.ts\n(Path Calculation)" as CalcMoves
+    component "matchUtil.tsx\n(Board Utilities & Immutability)" as MatchUtil
+}
+
+package "Table and Search System (src/components)" #F3E5F5 {
+    component "ListGenerator.tsx\n(Generic Table)" as ListGen
+    component "MassEditWizard.tsx\n(Bulk Editing)" as MassEdit
+    component "ListSortBar.tsx\n(Sorting Bar)" as SortBar
+    component "SearchBar.tsx\n(Search Input)" as SearchBarComponent
+    component "useSearchEngine.ts\n(Debounced & LRU Hook)" as UseSearchHook
+    component "searchEngine.ts\n(Search Engine)" as SearchEngine
+}
+
+package "Services and Infrastructure (src/services & src/util)" #FAFAFA {
+    component "token.service.ts\n(JWT Storage)" as TokenService
+    component "fetchers.ts & api.ts\n(REST HTTP Client)" as ApiClient
+    component "useFetchState.ts\n(REST Fetch Hook)" as UseFetch
+    component "webSocketManager.ts\n(STOMP / SockJS Client)" as WSManager
+    component "Chat.tsx\n(Chat Panel)" as Chat
+    component "ColorPickerModal.tsx\n(Color Selection)" as ColorPicker
+}
+
+' Routing relationships
+App --> ErrorBoundary
+App --> Navbar
+App --> Home
+App --> Rules
+App --> Login
+App --> Register
+App --> Logout
+App --> PrivateRoute
+
+PrivateRoute --> Dashboard
+PrivateRoute --> CreateGame
+PrivateRoute --> Lobby
+PrivateRoute --> Game
+PrivateRoute --> EndGame
+PrivateRoute --> AdminUsers
+PrivateRoute --> AchievementsList
+PrivateRoute --> SecurityWall
+
+' Game modules
+Game --> CalcMoves
+Game --> MatchUtil
+Game --> Chat
+Game --> WSManager
+
+Lobby --> ColorPicker
+Lobby --> WSManager
+
+Dashboard --> WSManager
+Dashboard --> SearchBarComponent
+
+' Administration and table modules
+AdminUsers --> ListGen
+AchievementsList --> ListGen
+
+ListGen --> MassEdit
+ListGen --> SortBar
+ListGen --> SearchBarComponent
+
+SearchBarComponent --> UseSearchHook
+UseSearchHook --> SearchEngine
+
+' Service consumption
+Navbar ..> TokenService
+ApiClient ..> TokenService
+Game ..> ApiClient
+ListGen ..> UseFetch
+UseFetch ..> ApiClient
+
+note bottom of ListGen
+  src/components: generic table, search, and bulk editing components.
+end note
+
+@enduml

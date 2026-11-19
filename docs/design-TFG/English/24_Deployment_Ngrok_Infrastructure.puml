@@ -1,0 +1,72 @@
+@startuml
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+title Physical Deployment Diagram and Network Topology (UML Deployment)
+
+node "Client Device (PC / Mobile)" <<device>> as ClientDevice {
+    node "Web Browser (Chrome / Firefox)" <<executionEnvironment>> as Browser {
+        artifact "React 18 SPA (Vite Bundle)" <<artifact>> as ReactBundle
+        artifact "STOMP / SockJS Client" <<artifact>> as StompClient
+        artifact "LocalStorage (JWT Token)" <<artifact>> as ClientStorage
+    }
+}
+
+cloud "Public Internet" as Internet {
+    node "Ngrok Edge Secure Tunnel" <<network>> as NgrokEdge {
+        component "Ingress Proxy HTTPS / WSS\n(*.ngrok-free.app)" as NgrokProxy
+    }
+}
+
+node "Execution Server (Host)" <<device>> as ServerHost {
+    
+    node "Ngrok Agent Process" <<process>> as NgrokAgent {
+        component "Reverse Local Tunnel\n(ngrok http https://localhost:8080)" as TunnelClient
+    }
+
+    node "Java Virtual Machine (JVM 17)" <<executionEnvironment>> as JVM {
+        node "Embedded Tomcat Server (Port 8080)" <<container>> as TomcatContainer {
+            artifact "SSL / TLS Certificate (PKCS12 keystore.p12)" <<artifact>> as SSLCert
+            component "Multiplexed HTTP/2 Protocol" as HTTP2
+            component "WebSocket Endpoint (/ws-upstream)" as WSEndpoint
+        }
+        
+        artifact "Upstream Application (Spring Boot 3 JAR)" <<artifact>> as SpringApp {
+            component "Spring Security & JWT Filter" as SecurityLayer
+            component "STOMP Message Broker (/topic)" as StompBroker
+            component "Spring Data JPA & Hibernate" as ORMLayer
+            component "HikariCP Connection Pool" as ConnectionPool
+        }
+    }
+    
+    database "Database System" <<databaseSystem>> as DatabaseEngine {
+        component "Relational Engine H2 (testdb) / PostgreSQL" as RDBMS
+        storage "Schema Tables (JPA)" as Tables
+    }
+}
+
+' Physical communication links and protocols
+ReactBundle -- NgrokProxy : HTTPS / REST (Port 443)
+StompClient -- NgrokProxy : WSS / STOMP over SockJS (Port 443)
+
+NgrokProxy == TunnelClient : Encrypted TLS secure tunnel
+
+TunnelClient -- TomcatContainer : HTTPS / WSS loopback (Port 8080)
+TomcatContainer -- SpringApp : Internal thread dispatch
+
+ConnectionPool -- RDBMS : JDBC Connection (HikariCP)
+RDBMS -- Tables : Disk / in-memory persistence
+
+note right of NgrokProxy
+  Enables remote access to the application
+  without requiring static port forwarding on the router,
+  facilitating remote multi-device testing.
+end note
+
+note bottom of TomcatContainer
+  server.http2.enabled=true
+  server.ssl.enabled=true
+  HPACK header optimization and multiplexing.
+end note
+
+@enduml

@@ -1,0 +1,93 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Waiting Lobby: Concurrent Entry, Color Assignment, and Match Start
+
+actor "Player 1 (Host)" as Host
+actor "Player 2 (Guest)" as Guest
+participant "Lobby.tsx (Frontend)" as Client
+participant "ColorHandler (Modal)" as ColorPicker
+participant "PlayerRestController" as PlayerAPI
+participant "SalmonMatchController" as SalmonAPI
+participant "MatchRestController" as MatchAPI
+participant "PlayerService" as PlayerService
+participant "MatchService" as MatchService
+participant "SimpMessagingTemplate" as StompBroker
+
+== 1. Joining Lobby and Exclusive Color Selection ==
+
+Guest -> Client: Accesses lobby URL /matches/:id/waiting
+activate Client
+Client -> Client: Detects user has no assigned Player
+Client -> ColorPicker: Renders color selection modal
+deactivate Client
+
+Guest -> ColorPicker: Selects available color (e.g. "BLUE")
+activate ColorPicker
+ColorPicker -> PlayerAPI: POST /api/v1/players/match/{matchId}\n[Payload: CreatePlayerRequest { user: userId, color: BLUE }]
+activate PlayerAPI
+
+PlayerAPI -> PlayerService: createPlayerInMatch(matchId, request)
+activate PlayerService
+
+PlayerService -> PlayerService: Assign color, energy (5), alive status, and order
+PlayerService -> PlayerService: match.setPlayersNumber(playersNumber + 1)
+PlayerService -> PlayerService: playerRepository.save(p)
+PlayerService -> PlayerService: matchService.save(match)
+PlayerService -> StompBroker: convertAndSend("/topic/match/newPlayer/" + matchId, lobbyPlayerDTO)
+PlayerService -> StompBroker: convertAndSend("/topic/match/update/" + matchId, matchDTO)
+PlayerService --> PlayerAPI: LobbyPlayerDTO
+deactivate PlayerService
+
+PlayerAPI --> ColorPicker: 201 Created [LobbyPlayerDTO]
+deactivate PlayerAPI
+
+ColorPicker -> SalmonAPI: POST /api/v1/salmonMatches/player/{createdPlayerId}
+activate SalmonAPI
+SalmonAPI -> SalmonAPI: Initialize player's salmon in the sea
+SalmonAPI --> ColorPicker: 201 Created
+deactivate SalmonAPI
+
+ColorPicker -> Client: onColorChanged() [Closes modal]
+deactivate ColorPicker
+
+== 2. Real-Time Synchronization of Participants ==
+
+StompBroker -> Client: STOMP frame on /topic/match/newPlayer/{matchId}
+Client -> Host: Updates visual participant list (new player with color)
+Client -> Guest: Displays waiting lobby with configured player
+
+== 3. Quorum Validation and Match Start ==
+
+note over Host, Client
+  Quorum reached: >= 2 players without duplicate colors.
+end note
+
+Host -> Client: Clicks "Start Game" button
+Client -> MatchAPI: PATCH /api/v1/matches/{matchId}/startGame
+activate MatchAPI
+
+MatchAPI -> MatchService: startGame(matchId)
+activate MatchService
+
+MatchService -> MatchService: Set random turn order (playerOrder)
+MatchService -> MatchService: Assign initialPlayer and actualPlayer
+MatchService -> MatchService: Transition Match to State.ON_GOING and Phase.TILES
+MatchService -> StompBroker: convertAndSend("/topic/match/start/" + matchId, matchDTO)
+deactivate MatchService
+
+MatchAPI --> Client: 200 OK
+deactivate MatchAPI
+
+StompBroker -> Client: STOMP frame on /topic/match/start/{matchId}
+Client -> Host: Automatically redirects to /matches/:id/game
+Client -> Guest: Automatically redirects to /matches/:id/game
+
+@enduml

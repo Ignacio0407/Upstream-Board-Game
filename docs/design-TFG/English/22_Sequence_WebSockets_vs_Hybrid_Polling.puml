@@ -1,0 +1,65 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ParticipantPadding 20
+    MessageAlign center
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Real-Time Transport Patterns: Signal + Pull Anti-Pattern (Initial Prototype) vs Direct Payload Push (TFG)
+
+box "Initial Prototype (DP1): Signal + Pull Anti-Pattern" #FFF3E0
+participant "Lobby.jsx / Game.jsx" as OldClient
+participant "Spring Server (DP1)" as OldServer
+end box
+
+box "Optimized Architecture (TFG): Direct Reactive Push" #E8F5E9
+participant "Lobby.tsx / Game.tsx" as NewClient
+participant "Spring Boot 3 Server" as NewServer
+end box
+
+== 1. Business Event: State Modification (e.g. New Player) ==
+
+OldServer <- OldServer: Player joins lobby (createPlayer)
+NewServer <- NewServer: Player joins lobby (createPlayer)
+
+== 2. Event Delivery and Synchronization ==
+
+OldServer -> OldClient: STOMP Frame on /topic/refresh (Empty event signal)
+note over OldClient
+  The client receives the notification signal,
+  but lacks the new player's data.
+  Triggers fetchPlayers() immediately.
+end note
+
+OldClient -> OldServer: GET /api/v1/matches/{matchId}/players (Additional HTTP Pull request)
+activate OldServer
+OldServer --> OldClient: 200 OK [Player[]]
+deactivate OldServer
+
+note over OldClient, OldServer
+  Overhead of hybrid Signal + Pull pattern:
+  2 network round-trips per event (WS notification + synchronous REST call).
+  Multiplied concurrently for every connected client in the room.
+end note
+
+|||
+
+NewServer -> NewClient: STOMP Frame on /topic/match/newPlayer/{matchId}\n[Consolidated payload: LobbyPlayerDTO]
+note over NewClient
+  The client processes and updates
+  the state in a single operation
+  without intermediate HTTP queries.
+end note
+
+note over NewClient, NewServer
+  Advantage of Upstream's Server Push pattern:
+  1 single unidirectional network transmission with serialized full DTO.
+  0 satellite HTTP requests.
+end note
+
+@enduml

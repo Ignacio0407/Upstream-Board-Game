@@ -1,0 +1,90 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Game Turn Sequence: Movement Execution and Real-Time Synchronization
+
+actor "Current Player" as Player
+participant "Frontend (React)" as Client
+participant "SalmonMatchController" as Controller
+participant "SalmonMatchService" as SalmonService
+participant "MatchRestController" as MatchController
+participant "MatchService" as MatchService
+participant "Persistence (JPA Repositories)" as Repositories
+participant "SimpMessagingTemplate (STOMP)" as Broker
+participant "Subscribed Clients" as RemoteClients
+
+== 1. Local Turn Planning ==
+
+Player -> Client: Selects salmon and marks target cells
+Client -> Client: Calculates moves and accumulates batch actions
+Player -> Client: Confirms end of turn
+
+== 2. Submission and Atomic Processing ==
+
+Client -> Controller: PATCH /api/v1/salmonMatches/move-batch/{matchId}\n[Payload: List<MoveRequest>]
+activate Controller
+
+Controller -> SalmonService: updateCoordinateBatch(matchId, moves)
+activate SalmonService
+
+ref over SalmonService
+  Validation of rules and threats
+  according to Diagram 08 (Rule Engine)
+end ref
+
+opt Player energy balance reaches 0
+    SalmonService -> SalmonService: Process cells with herons
+end
+
+== 3. Atomic Persistence ==
+
+SalmonService -> Repositories: playerRepository.save(player)
+SalmonService -> Repositories: salmonMatchRepository.saveAll(salmons)
+SalmonService -> Repositories: matchTileRepository.saveAll(matchTiles)
+
+== 4. STOMP Broadcast and Reactive Synchronization ==
+
+SalmonService -> Broker: convertAndSend("/topic/tilesAndSalmons/{matchId}", consolidatedData)
+SalmonService -> Broker: convertAndSend("/topic/players/{matchId}", playersData)
+
+SalmonService --> Controller: void
+deactivate SalmonService
+
+Controller --> Client: 200 OK
+deactivate Controller
+
+Broker -> Client: STOMP frame { matchTiles, salmonMatches }
+Broker -> RemoteClients: STOMP frame { matchTiles, salmonMatches }
+
+Client -> Client: buildGridFromSnapshot(matchTiles, salmonMatches)
+RemoteClients -> RemoteClients: buildGridFromSnapshot(matchTiles, salmonMatches)
+
+== 5. Turn Conclusion or Phase Change ==
+
+alt Energy balance exhausted (0) or Player passes turn
+    Client -> MatchController: PATCH /api/v1/matches/{matchId}/changePhase/{playerId}
+    activate MatchController
+    MatchController -> MatchService: changePhase(matchId, playerId)
+    activate MatchService
+    ref over MatchService
+      Coordination of phases, turns, and river advancement
+      according to Diagram 06 (Game Engine)
+    end ref
+    MatchService -> Broker: convertAndSend("/topic/match/update/" + matchId, matchDTO)
+    MatchService -> Broker: convertAndSend("/topic/players/" + matchId, playersDTO)
+    MatchService --> MatchController: MatchDTO
+    deactivate MatchService
+    MatchController --> Client: 200 OK [MatchDTO]
+    deactivate MatchController
+    Broker -> Client: STOMP frame (new turn / phase)
+    Broker -> RemoteClients: STOMP frame (new turn / phase)
+end
+
+@enduml

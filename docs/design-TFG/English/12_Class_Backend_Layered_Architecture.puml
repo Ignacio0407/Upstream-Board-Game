@@ -1,0 +1,135 @@
+@startuml
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+title Backend Clean Layered Architecture (N-Tier Pattern in Spring Boot 3)
+
+package "1. Controller Layer (REST API & WebSocket Controllers)" #E1F5FE {
+    abstract class BaseRestControllerWithDTO<T, D, ID> {
+        # BaseServiceWithDTO<T, D, ID> service
+        + ResponseEntity<List<D>> findAll()
+        + ResponseEntity<D> findById(ID id)
+        + ResponseEntity<D> save(D dto)
+        + ResponseEntity<D> update(ID id, D dto)
+        + ResponseEntity<Void> delete(ID id)
+    }
+
+    class SalmonMatchController {
+        - SalmonMatchService salmonMatchService
+        + ResponseEntity<Void> updateCoordinateBatch(Integer id, List<MoveRequest> moves)
+    }
+
+    class MatchRestController {
+        - MatchService matchService
+        + ResponseEntity<MatchDTO> startGame(Integer matchId)
+        + ResponseEntity<MatchDTO> changePhase(Integer matchId, Integer playerId)
+    }
+}
+
+package "2. Mapping Layer and Data Transfer Contracts (DTOs)" #FFF9C4 {
+    interface EntityMapper<T, D> {
+        + D toDTO(T entity)
+        + T toEntity(D dto)
+    }
+
+    class SalmonMatchMapper implements EntityMapper
+    class MatchMapper implements EntityMapper
+
+    class MoveRequest <<Record>> {
+        + Integer salmonId
+        + Integer x
+        + Integer y
+        + Boolean enterSpawn
+    }
+
+    class MatchDTO {
+        + Integer id
+        + String name
+        + State state
+        + Integer playersNumber
+        + Integer round
+        + Phase phase
+        + Boolean finalScoreCalculated
+        + Integer initialPlayerId
+        + Integer actualPlayerId
+        + Integer matchCreatorId
+    }
+}
+
+package "3. Business Logic Layer (Services)" #C8E6C9 {
+    abstract class BaseServiceWithDTO<T, D, ID> {
+        # BaseRepository<T, D, ID> dtoRepository
+        # EntityMapper<T, D> mapper
+        + List<D> findAllAsDTO()
+        + D findDTOOrResourceNotFoundException(Optional<D> entity, ID id)
+    }
+
+    class SalmonMatchService {
+        - SalmonMatchRepository salmonMatchRepository
+        - SimpMessagingTemplate messagingTemplate
+        + void updateCoordinateBatch(Integer matchId, List<MoveRequest> moves)
+    }
+
+    class MatchService {
+        - MatchRepository matchRepository
+        - SimpMessagingTemplate messagingTemplate
+        + void changePhase(Integer matchId, Integer playerId)
+        + void startGame(Integer matchId)
+    }
+}
+
+package "4. Data Access Layer (Spring Data JPA Repositories)" #DCEDC8 {
+    interface BaseRepository<T, D, ID> <<Repository>> {
+        + List<D> findAllAsDTO()
+        + Optional<D> findByIdAsDTO(ID id)
+    }
+
+    interface SalmonMatchRepository extends BaseRepository {
+        + List<SalmonMatch> findByMatchId(Integer matchId)
+        + List<SalmonMatchDTO> findByMatchIdAsDTO(Integer matchId)
+    }
+
+    interface MatchRepository extends BaseRepository {
+        + List<DashboardMatchDTO> findAllAsDashboardDTO()
+    }
+}
+
+package "5. Domain Layer (Relational JPA Entities)" #F1F8E9 {
+    abstract class BaseEntity {
+        - Integer id
+    }
+
+    abstract class NamedEntity extends BaseEntity {
+        - String name
+    }
+
+    class Match extends NamedEntity
+    class SalmonMatch extends BaseEntity
+}
+
+' Inter-layer Relationships (Dependency Injection)
+SalmonMatchController --|> BaseRestControllerWithDTO
+MatchRestController --|> BaseRestControllerWithDTO
+
+SalmonMatchController --> SalmonMatchService : Injects
+MatchRestController --> MatchService : Injects
+
+SalmonMatchController ..> MoveRequest : Receives in @RequestBody
+SalmonMatchService --> SalmonMatchMapper : Bidirectional mapping
+MatchService --> MatchMapper : Bidirectional mapping
+
+SalmonMatchService --|> BaseServiceWithDTO
+MatchService --|> BaseServiceWithDTO
+
+SalmonMatchService --> SalmonMatchRepository : Injects
+MatchService --> MatchRepository : Injects
+
+SalmonMatchRepository ..> SalmonMatch : Manages
+MatchRepository ..> Match : Manages
+
+note right of BaseRestControllerWithDTO
+  Decouples persistence entities
+  from the external JSON representation.
+end note
+
+@enduml

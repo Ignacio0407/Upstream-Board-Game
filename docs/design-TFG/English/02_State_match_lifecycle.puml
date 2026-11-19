@@ -1,0 +1,59 @@
+@startuml
+skinparam shadowing false
+skinparam state {
+    BackgroundColor #F8F9FA
+    BorderColor #2C3E50
+    ArrowColor #2C3E50
+}
+
+title State Machine: Match Lifecycle
+
+[*] --> WAITING : createMatch()
+
+state WAITING {
+    WAITING : Match in waiting lobby
+    WAITING : Allows 2 to 5 players
+    WAITING : Exclusive color selection
+}
+
+WAITING --> ON_GOING : startGame() [quorum 2..5 players]
+
+state ON_GOING {
+    [*] --> Phase_TILES
+    
+    state Phase_TILES {
+        Phase_TILES : Tile placement on the river
+        Phase_TILES : Optional rotation of BEAR/JUMP tiles
+    }
+    
+    state Phase_MOVING {
+        Phase_MOVING : Movement planning and execution
+        Phase_MOVING : Energy consumption (max. 5 per turn)
+        Phase_MOVING : Evaluation of herons upon exhausting energy
+    }
+    
+    Phase_TILES --> Phase_MOVING : tilesPlaced / rechargeEnergy(5), turnInitialPlayer()
+    
+    Phase_MOVING --> Phase_TILES : endRound [tiles remaining in deck] / rechargeEnergy(5)
+    Phase_MOVING --> Phase_MOVING : endRound [deck exhausted] / advanceRiver(), purgeRow(), rechargeEnergy(5)
+    Phase_MOVING --> Phase_MOVING : endPlayerTurn [energy exhausted or confirmation] / nextPlayer()
+}
+
+ON_GOING --> FINALIZED : checkGameHasFinished [salmon in spawn or dead || rounds completed]
+
+state FINALIZED {
+    FINALIZED : entry / finalScore()
+    FINALIZED : entry / updateUserStatistics()
+    FINALIZED : entry / evaluateAchievements(AchievementUnlocker)
+    FINALIZED : do / viewPodiumAndStatistics()
+}
+
+FINALIZED --> [*]
+
+note right of ON_GOING
+  Phases correspond to the Phase enum (TILES, MOVING).
+  When the tile deck is exhausted, the engine skips
+  the TILES phase and advances river tiles automatically.
+end note
+
+@enduml

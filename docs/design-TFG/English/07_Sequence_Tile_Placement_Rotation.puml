@@ -1,0 +1,76 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Tile Phase (Phase.TILES): Real-Time Rotation and Board Placement
+
+actor "Current Player" as Player
+participant "Game.tsx" as View
+participant "MatchTileController" as Controller
+participant "MatchTileService" as ServiceLayer
+participant "MatchTileRepository" as Repository
+participant "SimpMessagingTemplate" as StompBroker
+participant "Other Players" as RemoteClients
+
+== 1. Concurrent Tile Selection and Rotation (BEAR / JUMP) ==
+
+Player -> View: Selects next tile from pending deck
+alt Selected tile supports orientation (Bear or Waterfall/Jump)
+    Player -> View: Clicks "Rotate Tile"
+    View -> Controller: PATCH /api/v1/matchTiles/{id}/rotate\n[Payload: RotateMatchTileRequest { orientation }]
+    activate Controller
+    
+    Controller -> ServiceLayer: broadcastMatchTileRotation(id, orientation)
+    activate ServiceLayer
+    
+    ServiceLayer -> StompBroker: convertAndSend("/topic/tiles/rotation/" + matchId, updatedTile)
+    deactivate ServiceLayer
+    
+    Controller --> View: 200 OK
+    deactivate Controller
+    
+    StompBroker -> RemoteClients: STOMP frame on /topic/tiles/rotation/{matchId}
+    RemoteClients -> RemoteClients: Updates visual orientation of active tile
+end
+
+== 2. Tile Placement on the River ==
+
+Player -> View: Click on valid board cell (coordinates X, Y)
+View -> Controller: PATCH /api/v1/matchTiles/{id}\n[Payload: PlaceTileRequest { coordinate, orientation }]
+activate Controller
+
+Controller -> ServiceLayer: updateCoordinate(id, request)
+activate ServiceLayer
+
+ServiceLayer -> ServiceLayer: validateTilePlacement(round, y)
+note right
+  Verifies that vertical coordinate Y belongs
+  to the authorized navigable band for the active round.
+end note
+
+ServiceLayer -> Repository: save(matchTile)
+activate Repository
+Repository --> ServiceLayer: Persisted MatchTile
+deactivate Repository
+
+ServiceLayer -> StompBroker: convertAndSend("/topic/tiles/place/" + matchId, tileDTO)
+deactivate ServiceLayer
+
+Controller --> View: 200 OK [MatchTileDTO]
+deactivate Controller
+
+== 3. Reactive Board Update ==
+
+StompBroker -> View: STOMP frame on /topic/tiles/place/{matchId}
+StompBroker -> RemoteClients: STOMP frame on /topic/tiles/place/{matchId}
+
+View -> View: Synchronize grid with placed tile and update deck
+RemoteClients -> RemoteClients: Synchronize grid with placed tile and update deck
+
+@enduml

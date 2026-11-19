@@ -1,0 +1,96 @@
+@startuml
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam defaultTextAlignment center
+skinparam activity {
+    BackgroundColor #F8F9FA
+    BorderColor #2C3E50
+    ArrowColor #2C3E50
+}
+
+title Client Command Pattern: History Flow, Undo, and Local Rollback (Game.tsx)
+
+start
+
+partition "Turn Initialization" {
+    :Active player turn in Game.tsx;
+    :history = [] (Stack of immutable snapshots);
+    :pendingMoves = [] (Queue of batch moves);
+}
+
+while (Turn in progress and player performs an action?) is ([yes])
+
+    if (Action type triggered?) then ([Click on valid cell: New Step])
+        partition "Movement Execution (Command)" {
+            :Capture immutable snapshot of prior state:\nstructuredClone({ salmons, matchTiles, energy });
+            :Push snapshot to history:\nsetHistory(prev => [...prev, snapshot]);
+            :Enqueue move:\nsetPendingMoves(prev => [...prev, buildPendingMove(...)]);
+            :Update local salmon position and decrement energy;
+            :Render preview on grid (optimistic UI);
+        }
+
+    elseif (Action type triggered?) then ([Click on "Undo last": Undo Last])
+        partition "Undo Last Step (Undo)" {
+            if (history.length > 0) then ([yes])
+                :Retrieve last snapshot:\nlastState = history[history.length - 1];
+                :Restore in-memory state:\nsetSalmons(lastState.salmons)\nsetMatchTiles(lastState.matchTiles)\nsetMyPlayerEnergy(lastState.energy);
+                :Pop snapshot: setHistory(h => h.slice(0, -1));
+                :Dequeue move: setPendingMoves(pm => pm.slice(0, -1));
+                :Rebuild grid with restored state;
+            else ([no])
+                :No steps to undo;
+            endif
+        }
+
+    elseif (Action type triggered?) then ([Click on "Undo all": Undo All])
+        partition "Complete Turn Reversal" {
+            if (history.length > 0) then ([yes])
+                :Retrieve initial snapshot: history[0];
+                :Restore salmon, tiles, and energy to start of turn;
+                :setHistory([]);
+                :setPendingMoves([]);
+                :Rebuild original grid;
+            else ([no])
+                :Already in initial state;
+            endif
+        }
+
+    elseif (Action type triggered?) then ([Click on "Confirm": Confirm Batch])
+        partition "Atomic Confirmation and Resilience (Rollback)" {
+            if (pendingMoves.length > 0) then ([yes])
+                :Lock controls: setConfirmBatchIsSubmitting(true);
+                :Send consolidated batch to backend:\nPATCH /api/v1/salmonMatches/move-batch/{matchId};
+                note right
+                  Single atomic HTTP request.
+                  See sequence diagram:
+                  18_Sequence_Movement_Batch_Processing
+                end note
+
+                if (HTTP request result?) then ([200 OK: Success])
+                    :Clear history and pending moves:\nsetHistory([]), setPendingMoves([]);
+                    :setConfirmBatchIsSubmitting(false);
+                    :Await reactive STOMP event with official new state;
+                    stop
+                else ([4xx/5xx Error or network failure])
+                    :Execute Local Rollback: restore history[0];
+                    :setHistory([]);
+                    :setPendingMoves([]);
+                    :setConfirmBatchIsSubmitting(false);
+                    :Notify user of error and restore board;
+                    note right
+                      Fault tolerance guarantee:
+                      The client never remains in an
+                      inconsistent state on network drops.
+                    end note
+                endif
+            else ([no])
+                :Operation unavailable without moves;
+            endif
+        }
+    endif
+
+endwhile ([player completes turn or passes])
+
+stop
+
+@enduml

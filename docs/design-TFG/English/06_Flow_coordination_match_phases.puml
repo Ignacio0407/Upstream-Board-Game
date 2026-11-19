@@ -1,0 +1,78 @@
+@startuml
+skinparam shadowing false
+skinparam activity {
+    BackgroundColor #F8F9FA
+    BorderColor #2C3E50
+    ArrowColor #2C3E50
+}
+
+title Game Engine: Phase and Turn Coordination (MatchService.changePhase)
+
+start
+:Invocation of changePhase(matchId, playerId);
+:Validate active turn (actualPlayer == player);
+
+if (Tiles remaining to place in deck) then ([yes])
+    if (Current phase is TILES) then ([yes])
+        if (Round is 0 (Initial setup)) then ([yes])
+            if (All 12 initial tiles placed) then ([yes])
+                :Recharge energy (5) for all players;
+                :Set phase to MOVING;
+                :Assign turn to initial player (initialPlayer);
+            else ([no])
+                :Advance turn to next player;
+            endif
+        else ([round > 0])
+            if (All 3 round tiles placed) then ([yes])
+                :Recharge energy (5) for all players;
+                :Set phase to MOVING;
+                :Assign turn to initial player (initialPlayer);
+            else ([no])
+                :Advance turn to next player;
+            endif
+        endif
+    else ([MOVING phase])
+        if (Player consumed all energy) then ([yes])
+            :Advance turn to next player;
+        endif
+    endif
+else ([no tiles remaining])
+    :Advance round counter (round++);
+    if (Round < 8) then ([yes])
+        :Shift river tiles downstream (-1 Y);
+        :Eliminate salmon and tiles falling off edge (Y <= 0);
+    else ([round >= 8])
+        :Eliminate trailing tiles and salmon (Y == round - 8);
+    endif
+    :Recharge energy (5) for all players;
+    :Set phase to MOVING;
+endif
+
+partition "Survival and State Control" {
+    if (Round == 2) then ([yes])
+        :Eliminate trailing salmon in the sea (Coordinate == null);
+        :Check for players with no active salmon;
+    endif
+
+    if (Player has no live salmon) then ([yes])
+        :Mark player as eliminated (Dead);
+        :Advance turn to next available player;
+    endif
+    
+    if (Round >= 6 and all player's salmon spawned) then ([yes])
+        :Mark player as completed (Finished);
+        :Advance turn to next available player;
+    endif
+}
+
+if (Meets end of game conditions) then ([yes])
+    :Set state to FINALIZED;
+    :Execute finalScore(matchId);
+    :Evaluate and persist achievement unlock;
+endif
+
+:Broadcast WebSocket STOMP event to /topic/match/update/{matchId};
+:Broadcast WebSocket STOMP event to /topic/players/{matchId};
+stop
+
+@enduml

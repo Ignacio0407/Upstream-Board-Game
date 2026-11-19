@@ -1,0 +1,60 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Reactive Board Synchronization: Client Lifecycle (React)
+
+actor "Player" as Player
+participant "Game.tsx" as View
+participant "WebSocketManager" as WSClient
+participant "STOMP Server" as Server
+participant "matchUtil" as Utility
+
+== 1. Initial Load and Subscription ==
+
+Player -> View: Navigates to /matches/:matchId/game
+activate View
+
+View -> View: useFetchState (Initial REST load of Match, Players, Tiles, and Salmon)
+
+View -> WSClient: initConnection(jwt)
+WSClient -> Server: STOMP CONNECT (Header Authorization: Bearer <jwt>)
+Server --> WSClient: STOMP CONNECTED
+
+View -> WSClient: addSubscription("/topic/match/update/{matchId}")
+View -> WSClient: addSubscription("/topic/tilesAndSalmons/{matchId}")
+View -> WSClient: addSubscription("/topic/tiles/place/{matchId}")
+View -> WSClient: addSubscription("/topic/tiles/rotation/{matchId}")
+
+== 2. Event Reception and Rendering ==
+
+Server -> WSClient: STOMP message: { matchTiles: [...], salmonMatches: [...] }
+WSClient -> View: Invokes subscription callback
+
+View -> Utility: buildGridFromSnapshot(matchTiles, salmonMatches)
+activate Utility
+note right of Utility
+  Maps relative coordinates to board grid indices
+  and composes immutable cells with tiles and salmon.
+end note
+Utility --> View: newGrid
+deactivate Utility
+
+View -> View: Update local reactive state (tiles, salmon, grid)
+
+View -> Player: Renders updated board
+
+== 3. Connection Termination ==
+
+Player -> View: Leaves match or unmounts component
+View -> WSClient: deactivate()
+WSClient -> Server: STOMP DISCONNECT
+deactivate View
+
+@enduml

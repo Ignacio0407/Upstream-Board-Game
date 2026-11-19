@@ -1,0 +1,77 @@
+@startuml
+skinparam shadowing false
+skinparam class {
+    BackgroundColor #F8F9FA
+    BorderColor #2C3E50
+    ArrowColor #2C3E50
+}
+
+title Unit Testing Architecture for Generic Base Components (upstream.model)
+
+package "upstream.model (Production Components)" {
+    abstract class BaseEntity {
+        - Integer id
+    }
+
+    abstract class BaseService<T extends BaseEntity, ID> {
+        # BaseRepository<T, ID> repository
+        + List<T> findAll()
+        + T findById(ID id)
+        + T save(T entity)
+        + void deleteById(ID id)
+    }
+
+    abstract class BaseRestController<T extends BaseEntity, ID> {
+        # BaseService<T, ID> service
+        + ResponseEntity<List<T>> findAll()
+        + ResponseEntity<T> findById(ID id)
+        + ResponseEntity<T> create(T entity)
+        + ResponseEntity<Void> delete(ID id)
+    }
+}
+
+package "upstream.model (Test Doubles / Test Dummies)" {
+    class TestEntity {
+        - String sampleField
+    }
+
+    class TestService {
+        + TestService(TestRepository repo)
+    }
+
+    interface TestRepository
+}
+
+package "src/test/java/upstream/model (Unit Test Suites with Mocks)" {
+    class BaseServiceTest {
+        - TestRepository repository
+        - TestService service
+        + void testFindAll()
+        + void testFindById_Success()
+        + void testFindById_NotFound()
+        + void testSave()
+        + void testDeleteById()
+    }
+
+    class BaseRestControllerTest {
+        - MockMvc mockMvc
+        - TestService service
+        + void testFindAll_Returns200()
+        + void testFindById_Returns200()
+        + void testCreate_Returns201()
+    }
+}
+
+BaseServiceTest ..> TestService : exercises
+BaseServiceTest ..> TestRepository : mocks with Mockito
+BaseRestControllerTest ..> TestService : mocks with Mockito
+TestService --|> BaseService
+TestEntity --|> BaseEntity
+
+note bottom of BaseServiceTest
+  Validates in isolation the cross-cutting CRUD logic
+  shared by all services in the system,
+  ensuring test coverage without requiring an active database.
+end note
+
+@enduml

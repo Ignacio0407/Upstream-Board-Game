@@ -1,0 +1,81 @@
+@startuml
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+title Global System Architecture and Communication Flow
+
+actor "Player (Web Browser)" as Browser
+
+package "Network Perimeter and External Connectivity" #ECEFF1 {
+    component "Ngrok Ingress Tunnel\n(HTTPS / WSS)" as Ngrok
+}
+
+package "Frontend (React 18 + Vite + TypeScript)" #E3F2FD {
+    component "View Components (Bootstrap 5)" as UI
+    component "Client Engine (calculateValidMoves)" as Engine
+    component "STOMP / SockJS Client" as WSClient
+}
+
+package "Backend (Spring Boot 3 + Java 17)" #F1F8E9 {
+    package "Security Layer" #FFF9C4 {
+        component "AuthTokenFilter (JWT)" as JWTFilter
+        component "WebSocketSecurityInterceptor" as WSInterceptor
+    }
+    
+    package "Controller Layer (API)" #C8E6C9 {
+        component "REST Controllers" as RESTControllers
+        component "SimpleBroker (STOMP)" as MessageBroker
+    }
+    
+    package "Business Service Layer" #A5D6A7 {
+        component "MatchService" as MatchService
+        component "SalmonMatchService" as SalmonService
+        component "AchievementService" as AchievementService
+        component "SimpMessagingTemplate" as StompTemplate
+    }
+    
+    package "Data Access Layer (Spring Data JPA)" #DCEDC8 {
+        component "JPA Repositories" as Repositories
+    }
+}
+
+database "Relational Database (H2 / PostgreSQL)" #ECEFF1 {
+    storage "Schema Tables" as DatabaseStorage
+}
+
+' Communication Relationships
+Browser <--> UI : Rendering and Interaction
+UI --> Ngrok : HTTPS / WSS Traffic
+
+Ngrok --> JWTFilter : HTTPS Requests (Bearer JWT)
+JWTFilter --> RESTControllers : Authenticated Dispatch (SecurityContext)
+
+Ngrok --> WSInterceptor : WSS Connection and STOMP Frames
+WSInterceptor --> MessageBroker : Authenticated and Filtered Channel (Rate Limit 60/min, 64 KB)
+
+RESTControllers --> MatchService : Invokes Use Cases
+RESTControllers --> SalmonService
+
+MatchService --> Repositories : Transactional Persistence
+SalmonService --> Repositories
+AchievementService --> Repositories
+
+MatchService --> StompTemplate : State Notifications
+SalmonService --> StompTemplate
+StompTemplate --> MessageBroker : Publication to Topics (/topic)
+
+Repositories --> DatabaseStorage : SQL / JDBC Queries
+
+note bottom of UI
+  Presentation technologies:
+  React 18, React Router 6,
+  Bootstrap 5, and Reactstrap.
+end note
+
+note bottom of MessageBroker
+  Real-time messaging:
+  STOMP over SockJS with
+  channel-level security and Rate Limiting.
+end note
+
+@enduml

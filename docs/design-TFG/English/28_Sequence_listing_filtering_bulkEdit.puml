@@ -1,0 +1,88 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Bulk Editing: Review and Atomic Persistence of Changes
+
+actor "Administrator" as Admin
+participant "ListGenerator" as TableView
+participant "MassEditWizard" as Wizard
+participant "EditFormGenerator" as Form
+participant "ReviewModal" as Review
+participant "BaseRestController" as Controller
+participant "BaseService" as Service
+participant "BaseRepository" as Repo
+
+== 1. Version History Initialization ==
+
+Admin -> TableView: Selects records and clicks "Bulk Edit"
+TableView -> Wizard: Opens wizard with selectedItems: T[]
+activate Wizard
+
+Wizard -> Wizard: Initializes in-memory version history
+
+== 2. Sequential Editing with Version History (Undo / Redo) ==
+
+loop For each selected element
+    Wizard -> Form: Render form with entity data
+    Admin -> Form: Modify fields and click "Update & Next"
+    Form -> Wizard: applyUpdate(updatedEntity)
+
+    Wizard -> Wizard: Record changes in history
+    note right of Wizard
+        Manages versions and active pointer
+        (local Undo/Redo without network).
+    end note
+end
+
+== 3. Comparative Change Review (ReviewModal) ==
+
+Admin -> Wizard: Clicks "Review Changes" button
+Wizard -> Review: Opens comparative modal passing originals[] and updated[]
+activate Review
+
+Admin -> Review: Reviews differences and clicks "Confirm Changes"
+
+Review -> Wizard: onConfirm()
+deactivate Review
+
+== 4. Batch Submission and Atomic Persistence in Backend ==
+
+Wizard -> Wizard: Retrieves consolidated edits
+
+Wizard -> Controller: PUT /api/v1/{resource}/some\n[Payload: UpdateSomeDTO { ids: [...], entities: [...] }]
+activate Controller
+
+Controller -> Service: updateSome(request.getIds(), request.getEntities())
+activate Service
+
+Service -> Service: Validates parity: ids.size() == updatedEntities.size()
+loop For each id and entity in batch
+    Service -> Repo: findById(id)
+    Service -> Service: updateEntityFields(existing, updated)
+    Service -> Service: toSave.add(existing)
+end
+
+Service -> Repo: saveAll(toSave)
+activate Repo
+Repo --> Service: savedEntities: List<T>
+deactivate Repo
+
+Service --> Controller: savedEntities: List<T>
+deactivate Service
+
+Controller --> Wizard: 200 OK [JSON with persisted entities]
+deactivate Controller
+
+Wizard --> TableView: onClose(savedEntities) [Refreshes table with consolidated data]
+deactivate Wizard
+
+TableView --> Admin: Displays updated view with confirmed changes
+
+@enduml

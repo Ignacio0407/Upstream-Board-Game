@@ -1,0 +1,71 @@
+@startuml
+skinparam shadowing false
+skinparam activity {
+    BackgroundColor #F8F9FA
+    BorderColor #2C3E50
+    ArrowColor #2C3E50
+}
+
+title Rule Engine: Movement Validation and Threat Calculation
+
+start
+:Receive origin position and target coordinate of salmon;
+:Verify player turn and available energy balance;
+
+if (Origin is Sea) then ([yes])
+    if (River entry cell is occupied at maximum capacity) then ([yes])
+        :Calculate jump over occupied cell;
+        :Base energy cost: 1 + Jump penalty (2) = 3;
+        :Final coordinate = Target + 1;
+    else ([no])
+        :Simple movement into river;
+        :Energy cost: 1;
+    endif
+else ([origin in River])
+    :Validate forward direction (forward or forward-diagonal);
+    if (Immediate target cell is occupied at maximum capacity) then ([yes])
+        :Calculate jump over occupied cell;
+        :Base energy cost: 1 + Jump penalty (2) = 3;
+        :Final coordinate = Target + 1;
+    else ([no])
+        if (Direct forward movement) then ([yes])
+            :Energy cost: 1;
+        else ([diagonal movement])
+            :Energy cost: 2;
+        endif
+    endif
+endif
+
+partition "Evaluation of Threats and Obstacles along Path" {
+    if (Jump performed (Cost >= 3)) then ([yes])
+        if (Origin, intermediate cell, or target contains Bear (BEAR)) then ([yes])
+            :Loss of 1 salmon for each bear cell involved;
+            note right
+              Jumping over bear cells exposes
+              the salmon to being caught.
+            end note
+        endif
+        
+        if (Path crosses Waterfall / Jump (JUMP)) then ([yes])
+            :Validate that salmon has sufficient energy for the ascent;
+        endif
+    else ([simple swimming movement])
+        :Safe swim: does not trigger Bear attack;
+    endif
+
+    if (Landing cell contains Eagle (EAGLE)) then ([yes])
+        :Immediate loss of 1 salmon;
+        :Transform Eagle tile into flowing Water cell;
+    endif
+}
+
+:Deduct calculated energy from player's balance;
+:Return resulting state: { newCoordinate, remainingSalmons, consumedEnergy };
+stop
+
+note right
+  Shared logic between calculateValidMoves.ts (client)
+  and validateMoveRules (server).
+end note
+
+@enduml

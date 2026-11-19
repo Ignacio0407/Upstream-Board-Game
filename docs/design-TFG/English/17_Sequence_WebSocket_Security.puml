@@ -1,0 +1,72 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title WebSocket Security: JWT Authentication, Rate Limiting, and Access Control
+
+actor "Client (Frontend)" as Client
+participant "SockJS Server / Tomcat" as Transport
+participant "WebSocketSecurityInterceptor" as Interceptor
+participant "JwtUtils" as JWTService
+participant "PlayerService" as PlayerService
+participant "SimpleBroker (STOMP)" as Broker
+
+== 1. Transport Negotiation and Handshake ==
+
+Client -> Transport: GET /ws-upstream/info
+Transport --> Client: 200 OK { websocket: true, origins: [...] }
+
+Client -> Transport: GET /ws-upstream/{server}/{session}/websocket\n[Headers: Upgrade: websocket, Connection: Upgrade]
+Transport --> Client: 101 Switching Protocols
+
+== 2. STOMP Session Authentication (CONNECT) ==
+
+Client -> Interceptor: STOMP Frame: CONNECT\n[Header: Authorization: Bearer <jwt>]
+activate Interceptor
+
+Interceptor -> JWTService: validateJwtToken(jwt)
+JWTService --> Interceptor: true [Valid and signed token]
+
+Interceptor -> JWTService: getUserNameFromJwtToken(jwt)
+JWTService --> Interceptor: username
+
+Interceptor -> Interceptor: Associate authenticated user with STOMP session
+Interceptor --> Broker: Allows session connection
+deactivate Interceptor
+
+Broker --> Client: STOMP Frame: CONNECTED
+
+== 3. Subscription Control and Rate Limiting (SUBSCRIBE) ==
+
+Client -> Interceptor: STOMP Frame: SUBSCRIBE /topic/tilesAndSalmons/{matchId}
+activate Interceptor
+
+Interceptor -> Interceptor: checkRateLimit(username) [Maximum 60 messages / minute]
+Interceptor -> Interceptor: validatePayload(frame) [64 KB limit]
+
+Interceptor -> Interceptor: validateRouteAndExtractMatchId(destination)
+note right
+  Checks match against allowed routes
+  and extracts the identifier.
+end note
+
+Interceptor -> PlayerService: isUserInMatch(username, matchId)
+PlayerService --> Interceptor: true [User is a match participant]
+
+Interceptor -> Interceptor: Cache participant in userMatchCache
+Interceptor --> Broker: Authorizes channel subscription
+deactivate Interceptor
+
+Broker --> Client: Subscription confirmed
+
+note over Client, Broker
+  DoS defenses at transport layer (Rate Limiting and 64 KB payload limit).
+end note
+
+@enduml

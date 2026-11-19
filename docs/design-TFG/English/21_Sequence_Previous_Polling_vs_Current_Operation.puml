@@ -1,0 +1,84 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Performance and Network Traffic Comparison: Previous Continuous Polling vs WebSockets and Atomic Batch
+
+box "Previous Architecture (Interval Polling + Per-Step REST)" #FFEBEE
+participant "Match.tsx (Parent)" as MatchOld
+participant "Game.tsx (Child)" as GameOld
+participant "Spring Server" as ServerOld
+end box
+
+box "Event-Driven Architecture (STOMP Push + Atomic Batch)" #E8F5E9
+participant "Game.tsx (React)" as GameNew
+participant "WebSocketManager" as WSNew
+participant "Spring Server" as ServerNew
+end box
+
+== 1. Idle System State (Turn Inactivity) ==
+
+note over MatchOld, ServerOld #FFCDD2
+  Continuous polling via setInterval(5000ms):
+  Match.tsx executes 1 GET (/api/v1/matches/{id}).
+  Game.tsx executes 4 simultaneous GETs (tiles, salmon, spawn, players).
+  Total at rest: 5 HTTP GET requests every 5 seconds per connected client.
+end note
+
+loop Every 5 seconds in background
+    MatchOld -> ServerOld: GET /api/v1/matches/{id}
+    GameOld -> ServerOld: GET /api/v1/matchTiles/match/{id}
+    GameOld -> ServerOld: GET /api/v1/salmonMatches/match/{id}
+    GameOld -> ServerOld: GET /api/v1/salmonMatches/match/{id}/spawn
+    GameOld -> ServerOld: GET /api/v1/players/match/sorted/{id}
+    ServerOld --> MatchOld: 200 OK
+    ServerOld --> GameOld: 200 OK (4 responses)
+end
+
+note over GameNew, ServerNew #C8E6C9
+  Event-driven synchronization:
+  Synchronization occurs through a single
+  persistent connection and STOMP subscriptions over WebSockets.
+end note
+
+WSNew -> ServerNew: STOMP SUBSCRIBE /topic/tilesAndSalmons/{matchId}
+ServerNew --[#green]> WSNew: STOMP Frame with consolidated payload (only when a change occurs)
+
+== 2. Active Turn Execution (Example: 4 Movement Steps in 15 Seconds) ==
+
+note over MatchOld, ServerOld #FFCDD2
+  Accumulated traffic during turn:
+  - 4 individual synchronous REST POST requests (/salmonMatches/move).
+  - 15 automatic polling GET requests (3 cycles of 5s x 5 GETs).
+  Total in previous version: ~19 HTTP requests per client in 15 seconds.
+end note
+
+GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 1)
+ServerOld --> GameOld: 200 OK
+GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 2)
+ServerOld --> GameOld: 200 OK
+GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 3)
+ServerOld --> GameOld: 200 OK
+GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 4)
+ServerOld --> GameOld: 200 OK
+
+note over GameNew, ServerNew #C8E6C9
+  Accumulated traffic during turn:
+  - 0 intermediate HTTP requests (local in-memory calculation).
+  - 1 single atomic REST request upon confirming full turn.
+  Total in current version: 1 HTTP request per turn.
+  Reduction from 19 to 1 request per turn.
+end note
+
+GameNew -> GameNew: Renders preview on client
+GameNew -> ServerNew: PATCH /api/v1/salmonMatches/move-batch/{matchId} [Batch of 4 moves]
+ServerNew --> GameNew: 200 OK
+ServerNew -[#green]> WSNew: Consolidated STOMP broadcast to all match participants
+
+@enduml

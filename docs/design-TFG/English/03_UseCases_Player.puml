@@ -1,0 +1,56 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+actor "Registered Player" as Player
+actor "Host / Creator" as Host
+actor "Guest" as Guest
+
+Player <|-- Host
+
+rectangle "Upstream System: Game Subsystem" {
+    usecase "Register on Platform" as UC_Register
+    usecase "Authenticate (Login / Logout)" as UC_Auth
+    usecase "Browse Matches (Dashboard)" as UC_BrowseGames
+    usecase "Create Match" as UC_CreateGame
+    usecase "Join Waiting Lobby" as UC_JoinLobby
+    usecase "Select Exclusive Color" as UC_PickColor
+    usecase "Start Match" as UC_StartGame
+    usecase "Place Tile on Board" as UC_PlaceTile
+    usecase "Rotate Active Tile" as UC_RotateTile
+    usecase "Execute Movement Turn" as UC_MoveSalmons
+    usecase "Participate in Live Chat" as UC_Chat
+    usecase "View Achievements and Statistics" as UC_ViewStats
+    usecase "View Game Rules" as UC_ViewRules
+}
+
+Guest --> UC_Register
+Guest --> UC_Auth
+Guest --> UC_ViewRules
+
+Player --> UC_BrowseGames
+Player --> UC_CreateGame
+Player --> UC_JoinLobby
+Player --> UC_PlaceTile
+Player --> UC_MoveSalmons
+Player --> UC_Chat
+Player --> UC_ViewStats
+
+Host --> UC_StartGame
+
+UC_CreateGame ..> UC_JoinLobby : <<include>>
+UC_JoinLobby ..> UC_PickColor : <<include>>
+UC_RotateTile ..> UC_PlaceTile : <<extend>>
+
+note right of UC_PickColor
+  Guarantees that no two players in the same match
+  can share a color (red, blue, yellow, green, purple).
+end note
+
+note right of UC_MoveSalmons
+  Allows selecting and moving salmon
+  by spending the turn's energy points.
+end note
+
+@enduml

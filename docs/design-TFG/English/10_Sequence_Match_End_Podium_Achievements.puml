@@ -1,0 +1,91 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Match Termination: Score Calculation, Podium, and Achievement Unlocking
+
+participant "MatchService" as MatchService
+participant "PlayerService" as PlayerService
+participant "UserService" as UserService
+participant "UserAchievementService" as UserAchievementService
+participant "AchievementService" as AchievementService
+participant "AchievementUnlocker (Context)" as Unlocker
+participant "AchievementStrategy (Strategy)" as Strategy
+participant "SimpMessagingTemplate" as StompBroker
+actor "Players (Browser)" as Clients
+
+== 1. End of Match Detection and Transition ==
+
+MatchService -> MatchService: checkGameHasFinished(match, data)
+note right
+  End condition: all salmon have spawned
+  or died, or all river rounds are completed.
+end note
+
+MatchService -> MatchService: match.setState(State.FINALIZED)
+
+== 2. Podium and Final Score Computation ==
+
+MatchService -> MatchService: finalScore(matchId)
+activate MatchService
+
+MatchService -> PlayerService: findPlayersByMatch(matchId)
+PlayerService --> MatchService: players: List<Player>
+
+loop For each match player
+    MatchService -> MatchService: Calculate points for salmon in spawn area
+    MatchService -> UserService: user.setPlayedgames(playedgames + 1)
+end
+
+MatchService -> MatchService: findWinner(players) [Awards victory to player with highest score]
+MatchService -> UserService: winnerUser.setVictories(victories + 1)
+MatchService -> PlayerService: playerRepository.saveAll(players)
+MatchService -> UserService: userRepository.saveAll(updatedUsers)
+
+== 3. Achievement Evaluation (Strategy Pattern) ==
+
+loop For each match player
+    MatchService -> UserAchievementService: checkAndUnlockAchievements(user.getId())
+    activate UserAchievementService
+    
+    UserAchievementService -> AchievementService: findAll()
+    AchievementService --> UserAchievementService: achievements: List<Achievement>
+    
+    loop For each configured achievement in the system
+        UserAchievementService -> Unlocker: checkUnlock(user, achievement)
+        activate Unlocker
+        
+        Unlocker -> Unlocker: strategies.get(achievement.getMetric())
+        Unlocker -> Strategy: isUnlockedByUser(user, achievement)
+        activate Strategy
+        Strategy --> Unlocker: boolean (meets metric condition)
+        deactivate Strategy
+        
+        Unlocker --> UserAchievementService: result
+        deactivate Unlocker
+        
+        opt Newly unlocked achievement not previously recorded
+            UserAchievementService -> UserAchievementService: userAchievementRepository.save(new UserAchievement(user, a))
+        end
+    end
+    deactivate UserAchievementService
+end
+
+MatchService -> MatchService: match.setFinalScoreCalculated(true)
+
+== 4. End of Match Broadcast and Podium Display ==
+
+MatchService -> StompBroker: convertAndSend("/topic/match/update/" + matchId, matchDTO)
+deactivate MatchService
+
+StompBroker -> Clients: STOMP frame on /topic/match/update/{matchId} [State: FINALIZED]
+Clients -> Clients: Redirects to /matches/:matchId/end (EndGame.tsx)
+Clients -> Clients: Renders podium, final scores, and newly earned achievements
+
+@enduml

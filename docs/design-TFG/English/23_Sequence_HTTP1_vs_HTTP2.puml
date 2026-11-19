@@ -1,0 +1,67 @@
+@startuml
+skinparam shadowing false
+skinparam sequence {
+    ParticipantPadding 20
+    MessageAlign center
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+}
+
+title Web Transport Layer Comparison: HTTP/1.1 vs HTTP/2
+
+box "HTTP/1.1 (Sequential Connections / HOL Blocking)" #FFEBEE
+participant "Browser" as Browser1
+participant "Tomcat Server" as Server1
+end box
+
+box "HTTP/2 (Multiplexing over Single Persistent Connection)" #E1F5FE
+participant "Browser" as Browser2
+participant "Tomcat Server (SSL)" as Server2
+end box
+
+== 1. Sequential Download in HTTP/1.1 ==
+
+Browser1 -> Server1: GET /api/v1/matches/dashboard (Stream 1)
+activate Server1
+Server1 --> Browser1: 200 OK [DashboardMatchDTO]
+deactivate Server1
+
+Browser1 -> Server1: GET /api/v1/achievements (Stream 2)
+note right Browser1
+  Head-of-Line (HOL) Blocking:
+  The second request waits for the first to complete.
+end note
+activate Server1
+Server1 --> Browser1: 200 OK [AchievementDTO]
+deactivate Server1
+
+|||
+
+== 2. Multiplexed Download in HTTP/2 ==
+
+Browser2 -> Server2: TLS / ALPN connection establishment (h2)
+
+par Concurrent parallel requests
+    Browser2 -> Server2: Frame HEADERS + DATA (Stream ID: 1, GET /api/v1/matches/dashboard)
+    Browser2 -> Server2: Frame HEADERS + DATA (Stream ID: 3, GET /api/v1/achievements)
+    Browser2 -> Server2: Frame HEADERS + DATA (Stream ID: 5, GET /api/v1/users)
+end
+
+note right Browser2
+  Binary multiplexing:
+  Multiple independent streams
+  over a single TCP connection.
+end note
+
+Server2 --> Browser2: Frame DATA (Stream ID: 3)
+Server2 --> Browser2: Frame DATA (Stream ID: 1)
+Server2 --> Browser2: Frame DATA (Stream ID: 5)
+
+note over Browser2, Server2
+  Features of server.http2.enabled=true:
+  1. Elimination of Head-of-Line blocking at application layer.
+  2. Header compression via HPACK.
+  3. Persistent reuse of TLS socket.
+end note
+
+@enduml

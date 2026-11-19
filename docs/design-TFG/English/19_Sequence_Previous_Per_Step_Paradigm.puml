@@ -1,0 +1,64 @@
+@startuml
+autonumber
+skinparam shadowing false
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #2C3E50
+    ParticipantBorderColor #2C3E50
+    ParticipantBackgroundColor #ECF0F1
+}
+
+title Historical Architecture: Synchronous Per-Step Transaction Bottleneck (REST)
+
+actor "Player" as Player
+participant "React Client" as Client
+participant "SalmonMatchController" as API
+participant "SalmonMatchService" as ServiceLayer
+participant "Database (H2)" as Database
+
+note over Player, Database #FFEEDD
+  Previous model: Each consumed energy point triggered
+  an independent HTTP transaction + database persistence.
+end note
+
+== Step 1: First Salmon Move (1 Energy) ==
+
+Player -> Client: Moves salmon to adjacent cell
+Client -> API: POST /api/v1/salmonMatches/move (Step 1)
+activate API
+API -> ServiceLayer: moveSalmon(salmonId, coord)
+activate ServiceLayer
+ServiceLayer -> Database: BEGIN TRANSACTION
+ServiceLayer -> Database: UPDATE salmon_match SET coordinate = ...
+ServiceLayer -> Database: COMMIT TRANSACTION
+ServiceLayer --> API: 200 OK
+deactivate ServiceLayer
+API --> Client: 200 OK
+deactivate API
+
+== Step 2: Second Salmon Move (1 Energy) ==
+
+Player -> Client: Moves salmon to next cell
+Client -> API: POST /api/v1/salmonMatches/move (Step 2)
+activate API
+API -> ServiceLayer: moveSalmon(salmonId, coord)
+activate ServiceLayer
+ServiceLayer -> Database: BEGIN TRANSACTION
+ServiceLayer -> Database: UPDATE salmon_match SET coordinate = ...
+ServiceLayer -> Database: COMMIT TRANSACTION
+ServiceLayer --> API: 200 OK
+deactivate ServiceLayer
+API --> Client: 200 OK
+deactivate API
+
+== Subsequent Steps of the Same Turn ==
+
+note over Client, Database
+  For a standard turn of 5 energy points:
+  - 5 independent synchronous HTTP connections.
+  - 5 intermediate database write transactions.
+  - Risk of inconsistencies if connection fails mid-turn.
+  - Inability to undo a previous step without another inverse REST call.
+end note
+
+@enduml
