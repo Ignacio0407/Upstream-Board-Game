@@ -1,45 +1,29 @@
 package upstream.player;
 
 import java.util.List;
-import java.util.Map;
-
-import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import upstream.exceptions.AccessDeniedException;
 import upstream.exceptions.InsufficientEnergyException;
 import upstream.match.Match;
-import upstream.match.MatchService;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.playerdto.PlayerDTO;
 import upstream.player.playerdto.LobbyPlayerDTO;
-import upstream.player.playerdto.CreatePlayerRequest;
-import upstream.salmonmatch.SalmonMatchService;
 import upstream.salmonmatch.dto.SMCoordinateDTO;
 import upstream.user.User;
-import upstream.user.UserService;
 
 @Service
 public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer>{
 
     PlayerRepository playerRepository;
     PlayerMapper playerMapper;
-    SalmonMatchService salmonMatchService;
-    UserService userService;
-    MatchService matchService;
     SimpMessagingTemplate messagingTemplate;
 
-    public PlayerService(PlayerRepository playerRepository, PlayerMapper playerMapper, @Lazy SalmonMatchService salmonMatchService , @Lazy UserService userService, @Lazy MatchService matchService, SimpMessagingTemplate messagingTemplate) {
+    public PlayerService(PlayerRepository playerRepository, PlayerMapper playerMapper, SimpMessagingTemplate messagingTemplate) {
         super(playerRepository, playerMapper);
         this.playerRepository = playerRepository;
         this.playerMapper = playerMapper;
-        this.salmonMatchService = salmonMatchService;
-        this.userService = userService;
-        this.matchService = matchService;
         this.messagingTemplate = messagingTemplate;
     }
 
@@ -65,15 +49,6 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
 
     public List<Player> findAlivePlayersByMatchSortedPlayerOrder(Integer id) {
         return this.playerRepository.findByMatchIdAndAliveTrueOrderByPlayerOrderAsc(id);
-    }
-
-    public Player findMyPlayer(Integer matchId) {
-        // 1. Extract user from JWT token
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        String currentUsername = authentication.getName();
-        // 2. Search player
-        User authenticatedUser = this.userService.findUserByName(currentUsername);
-        return this.findPlayerByUserAndMatch(authenticatedUser.getId(), matchId);
     }
 
     @Override
@@ -109,12 +84,20 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
         }
     }
 
-    public LobbyPlayerDTO createPlayerInMatch(Integer matchId, CreatePlayerRequest request) {
-        User user = this.userService.findById(request.user());
-        Match match = this.matchService.findById(matchId);
+    public LobbyPlayerDTO toLobby(Player p) {
+        return this.playerMapper.toLobby(p);
+    }
+
+    public PlayerDTO toDTO (Player p) {
+        return this.playerMapper.toDTO(p);
+    }
+
+    public record CreatePlayerTuple (Match match, Player player) {}
+
+    public CreatePlayerTuple createPlayerInMatch(Match match, User user, Color color) {
         Player p = new Player();
         p.setName(user.getName());
-        p.setColor(request.color());
+        p.setColor(color);
         p.setAlive(true);
         p.setEnergy(5);
         p.setUserPlayer(user);
@@ -122,47 +105,24 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
         p.setPoints(0);
         p.setPlayerOrder(match.getPlayersNumber());
         match.setPlayersNumber(match.getPlayersNumber() + 1);
-        this.matchService.save(match);
-        this.matchService.notifyMatchUpdate(match);
-        this.matchService.notifyMatchUpdateDashboard(match);
-        this.save(p);
-        LobbyPlayerDTO result = this.playerMapper.toLobby(p);
-        this.notifyNewPlayer(result);
-        return result;
+        return new CreatePlayerTuple(match, p);
     }
 
-    public LobbyPlayerDTO createPlayerInMatch(Integer matchId, Map<String,String> playerDTO) {
-        Integer userId = Integer.valueOf(playerDTO.get("user"));
-        Color color = Color.valueOf(playerDTO.get("color"));
-        return createPlayerInMatch(matchId, new CreatePlayerRequest(userId, color));
-    }
-
-    @Override
     @Transactional
-    public void deleteById(Integer id) {
-        Player player = this.findById(id);
-        Match match = player.getMatch();
-        match.setPlayersNumber(match.getPlayersNumber() - 1);
-        this.matchService.save(match);
-        this.matchService.notifyMatchUpdate(match);
-        this.repository.deleteById(id);
-    }
-
     public void setEnergyToZero(Integer id) {
         Player player = this.findById(id);
         Match match = player.getMatch();
-        if (!match.getActualPlayer().getId().equals(player.getId())) {
-            throw new AccessDeniedException("It is not your turn!");
-        }
+        match.isPlayerTurn(player);
         player.setEnergy(0);
         this.save(player);
     }
 
+    @Transactional
     public PlayerDTO regenerateEnergy(Integer id) {
         Player player = this.findById(id);
         player.setEnergy(5);
         this.save(player);
-        return this.playerMapper.toDTO(player);
+        return this.toDTO(player);
     }
 
     @Transactional
@@ -180,36 +140,13 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
     }
 
     @Transactional
-    private Boolean checkPlayerFinished(List<SMCoordinateDTO> salmons) {
+    public Boolean checkPlayerFinished(List<SMCoordinateDTO> salmons) {
         return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.getCoordinate() != null && s.getCoordinate().y() > 20);
     }
 
     @Transactional
-    private Boolean checkPlayerIsDead(List<SMCoordinateDTO> salmons) {
+    public Boolean checkPlayerIsDead(List<SMCoordinateDTO> salmons) {
         return salmons.isEmpty();
-    }
-
-    @Transactional
-    public Boolean checkPlayerFinished(Integer playerId) {
-        List<SMCoordinateDTO> salmons = this.salmonMatchService.findByPlayerIdAsCoordinateDTO(playerId);
-        return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.getCoordinate() != null && s.getCoordinate().y() > 20);
-    }
-
-    @Transactional
-    public Boolean checkPlayerIsDead(Integer playerId) {
-        List<SMCoordinateDTO> salmons = this.salmonMatchService.findByPlayerIdAsCoordinateDTO(playerId);
-        return salmons.isEmpty();
-    }
-
-    @Transactional
-    public void checkPlayersDeadOrFinished (List<Player> players) {
-        for(Player p : players) {
-            List<SMCoordinateDTO> salmons = this.salmonMatchService.findByPlayerIdAsCoordinateDTO(p.getId());
-            Boolean dead = this.checkPlayerIsDead(salmons);
-            Boolean finished = this.checkPlayerFinished(salmons);
-            if (Boolean.TRUE.equals(dead)) this.setPlayerDead(p);
-            if (Boolean.TRUE.equals(finished)) this.setPlayerNoEnergy(p);
-        }
     }
 
     @Transactional
@@ -226,13 +163,6 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
         Integer nextIndex = (currentIndex + 1) % nPlayers;
         Player nextPlayer = players.get(nextIndex);
         return new NextPlayerResult(nextPlayer, nextIndex);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Player> playersForChangePhase (Integer matchId) {
-        return this.findAlivePlayersByMatch(matchId).stream().filter(
-            p -> !this.salmonMatchService.findByPlayerIdInRiverAsCoordinateDTO(p.getId()).isEmpty()
-            || !this.salmonMatchService.findByPlayerIdInSeaAsCoordinateDTO(p.getId()).isEmpty()).toList();
     }
 
 }

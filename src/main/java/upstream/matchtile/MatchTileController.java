@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import upstream.GameService;
 import upstream.matchtile.dto.MatchTileDTO;
 import upstream.matchtile.dto.PlaceTileRequest;
 import upstream.matchtile.dto.RotateMatchTileRequest;
@@ -25,10 +26,12 @@ import upstream.model.BaseRestControllerWithDTO;
 public class MatchTileController extends BaseRestControllerWithDTO<MatchTile, MatchTileDTO, Integer>{
 
     MatchTileService matchTileService;
+    GameService gameService;
 
-    public MatchTileController(MatchTileService matchTileService) {
+    public MatchTileController(MatchTileService matchTileService, GameService gameService) {
         super(matchTileService);
         this.matchTileService = matchTileService;
+        this.gameService = gameService;
     }
 
     @GetMapping("/match/{id}")
@@ -38,20 +41,20 @@ public class MatchTileController extends BaseRestControllerWithDTO<MatchTile, Ma
     
     @PatchMapping("/{id}")
     public ResponseEntity<MatchTileDTO> updateMatchTile(@PathVariable("id") Integer id, @Valid @RequestBody PlaceTileRequest request) {
-        this.matchTileService.updateCoordinate(id, request);
+        this.gameService.updateCoordinate(id, request);
         return ResponseEntity.ok().build();
     }
 
     @PatchMapping("/{id}/rotate")
     public ResponseEntity<Void> broadcastMatchTileRotation(@PathVariable("id") Integer id, @Valid @RequestBody RotateMatchTileRequest request) {
-        this.matchTileService.broadcastMatchTileRotation(id, request.rotation());
+        this.gameService.broadcastMatchTileRotation(id, request.rotation());
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/createMatchTiles/{matchId}")
     @ResponseStatus(HttpStatus.CREATED)
     public void createMultipleMatchTiles(@PathVariable("matchId") Integer matchId) throws DataAccessException {
-        this.matchTileService.createMultipleMatchTiles(matchId);
+        this.gameService.createMultipleMatchTiles(matchId);
     }
 
 }

@@ -2,7 +2,6 @@ package upstream.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,8 +15,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 
+import upstream.chat.MessageService.MessageSentEvent;
 import upstream.match.Match;
 import upstream.match.MatchService;
 import upstream.player.Player;
@@ -39,7 +39,7 @@ class MessageServiceTest {
     private MatchService matchService;
 
     @Mock
-    private SimpMessagingTemplate messagingTemplate;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private MessageService messageService;
@@ -100,7 +100,7 @@ class MessageServiceTest {
 
         messageService.saveAndSend(dto);
 
-        verify(messagingTemplate).convertAndSend(eq("/topic/chat/42"), eq(dto));
+        verify(eventPublisher).publishEvent(new MessageSentEvent(dto));
     }
 
     @Test
@@ -119,7 +119,7 @@ class MessageServiceTest {
         messageService.saveAndSend(dto);
 
         verify(messageRepository).save(any(Message.class));
-        verify(messagingTemplate).convertAndSend(eq("/topic/chat/1"), eq(dto));
+        verify(eventPublisher).publishEvent(new MessageSentEvent(dto));
     }
 
     @Test

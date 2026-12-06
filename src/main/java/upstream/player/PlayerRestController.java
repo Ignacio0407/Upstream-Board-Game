@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import upstream.GameService;
 import upstream.exceptions.ResourceNotFoundException;
 import upstream.model.BaseRestControllerWithDTO;
 import upstream.player.playerdto.PlayerDTO;
@@ -25,16 +26,18 @@ import upstream.player.playerdto.CreatePlayerRequest;
 public class PlayerRestController extends BaseRestControllerWithDTO<Player, PlayerDTO, Integer>{
     
     PlayerService playerService;
+    GameService gameService;
 
-    public PlayerRestController(PlayerService playerService) {
+    public PlayerRestController(PlayerService playerService, GameService gameService) {
         super(playerService);
         this.playerService = playerService;
+        this.gameService = gameService;
     }
 
     @Override
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Integer id) {
-        this.playerService.deleteById(id);
+        this.gameService.deleteById(id);
         return ResponseEntity.noContent().build();
     }
 
@@ -47,7 +50,7 @@ public class PlayerRestController extends BaseRestControllerWithDTO<Player, Play
     public ResponseEntity<LobbyPlayerDTO> createPlayerInMatch(
             @PathVariable("id") Integer matchId, 
             @Valid @RequestBody CreatePlayerRequest request) {
-        return new ResponseEntity<>(this.playerService.createPlayerInMatch(matchId, request), HttpStatus.CREATED);
+        return new ResponseEntity<>(this.gameService.createPlayerInMatch(matchId, request), HttpStatus.CREATED);
     }
 
     @PatchMapping("/{id}/energy")

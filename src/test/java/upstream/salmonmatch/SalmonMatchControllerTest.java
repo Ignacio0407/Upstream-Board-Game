@@ -27,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.WebSecurityConfigurer;
 import org.springframework.test.web.servlet.MockMvc;
 
+import upstream.GameService;
 import upstream.exceptions.InsufficientEnergyException;
 import upstream.exceptions.ResourceNotFoundException;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
@@ -41,6 +42,9 @@ class SalmonMatchControllerTest {
 
     @MockBean
     private SalmonMatchService salmonMatchService;
+
+    @MockBean
+    private GameService gameService;
 
     // ── GET /match/{matchId} ──────────────────────────────────────────────────
 
@@ -73,14 +77,14 @@ class SalmonMatchControllerTest {
     @DisplayName("PATCH /move-batch/{id} - Happy Path")
     void shouldUpdateCoordinateBatch() throws Exception {
         String payload = "[{\"salmonId\": 1, \"x\": 1, \"y\": 2, \"enterSpawn\": false}]";
-        doNothing().when(salmonMatchService).updateCoordinateBatch(eq(1), any());
+        doNothing().when(gameService).updateCoordinateBatch(eq(1), any());
 
         mockMvc.perform(patch("/api/v1/salmonMatches/move-batch/1")
                .contentType(MediaType.APPLICATION_JSON)
                .content(payload))
                .andExpect(status().isOk());
 
-        verify(salmonMatchService).updateCoordinateBatch(eq(1), any());
+        verify(gameService).updateCoordinateBatch(eq(1), any());
     }
 
     @Test
@@ -88,7 +92,7 @@ class SalmonMatchControllerTest {
     void shouldFailUpdateCoordinateBatchNoEnergy() throws Exception {
         String payload = "[{\"salmonId\": 1, \"x\": 1, \"y\": 2, \"enterSpawn\": false}]";
         doThrow(new InsufficientEnergyException("No energy"))
-            .when(salmonMatchService).updateCoordinateBatch(eq(1), any());
+            .when(gameService).updateCoordinateBatch(eq(1), any());
 
         mockMvc.perform(patch("/api/v1/salmonMatches/move-batch/1")
                .contentType(MediaType.APPLICATION_JSON)
@@ -101,10 +105,10 @@ class SalmonMatchControllerTest {
     void shouldFailUpdateCoordinateBatchOnMalformedJson() throws Exception {
         mockMvc.perform(patch("/api/v1/salmonMatches/move-batch/1")
                .contentType(MediaType.APPLICATION_JSON)
-               .content("[{ \"salmonId\": 1, \"x\" }]")) // Array JSON Roto
+               .content("[{ \"salmonId\": 1, \"x\" }]"))
                .andExpect(status().isBadRequest());
 
-        verify(salmonMatchService, never()).updateCoordinateBatch(any(), any());
+        verify(gameService, never()).updateCoordinateBatch(any(), any());
     }
 
     // ── POST /player/{playerId} ───────────────────────────────────────────────
@@ -112,17 +116,19 @@ class SalmonMatchControllerTest {
     @Test
     @DisplayName("POST /player/{playerId} - Happy Path")
     void shouldCreateSalmonMatchesForPlayer() throws Exception {
+        doNothing().when(gameService).createSalmonMachesForPlayer(1);
+
         mockMvc.perform(post("/api/v1/salmonMatches/player/1"))
             .andExpect(status().isOk());
 
-        verify(salmonMatchService).create(1);
+        verify(gameService).createSalmonMachesForPlayer(1);
     }
 
     @Test
     @DisplayName("POST /player/{playerId} - Negative Path (Player Not Found -> 404)")
     void shouldFailCreateSalmonMatchesWhenPlayerNotFound() throws Exception {
         doThrow(new ResourceNotFoundException("Player not found"))
-            .when(salmonMatchService).create(99);
+            .when(gameService).createSalmonMachesForPlayer(99);
 
         mockMvc.perform(post("/api/v1/salmonMatches/player/99"))
             .andExpect(status().isNotFound());

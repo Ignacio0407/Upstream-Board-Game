@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import upstream.GameService;
 import upstream.exceptions.ResourceNotFoundException;
 import upstream.match.dto.CreateMatchRequest;
 import upstream.match.dto.DashboardMatchDTO;
@@ -24,11 +25,13 @@ import upstream.model.BaseRestControllerWithDTO;
 public class MatchRestController extends BaseRestControllerWithDTO<Match, MatchDTO, Integer>{
     
     MatchService matchService;
+    GameService gameService;
 
     @Autowired
-    public MatchRestController(MatchService matchService) {
+    public MatchRestController(MatchService matchService, GameService gameService) {
         super(matchService);
         this.matchService = matchService;
+        this.gameService = gameService;
     }
 
     @GetMapping("/dashboard")
@@ -40,24 +43,24 @@ public class MatchRestController extends BaseRestControllerWithDTO<Match, MatchD
     public ResponseEntity<MatchDTO> createMatchWMatchCreator(
             @PathVariable("userId") Integer userId, 
             @Valid @RequestBody CreateMatchRequest request) {
-        MatchDTO created = this.matchService.createMatchWMatchCreator(userId, request);
+        MatchDTO created = this.gameService.createMatchWMatchCreator(userId, request);
         return ResponseEntity.status(HttpStatus.CREATED).header("Content-Type", "application/json").body(created);
     }
 
     @PatchMapping("/{matchId}/startGame")
     public ResponseEntity<MatchDTO> startGame(@PathVariable("matchId") Integer matchId) throws ResourceNotFoundException {
-        this.matchService.startGame(matchId);
+        this.gameService.startGame(matchId);
         return new ResponseEntity<>(HttpStatus.OK);
     }
 
     @PatchMapping("/{matchId}/changephase/{playerId}")
     public ResponseEntity<MatchDTO> changePhase(@PathVariable("matchId") Integer matchId, @PathVariable("playerId") Integer playerId) {
-        this.matchService.changePhase(matchId, playerId);
+        this.gameService.changePhase(matchId, playerId);
         return new ResponseEntity<>(HttpStatus.OK);
     }
 
     @PatchMapping("/finalscore/{id}")
     public ResponseEntity<MatchDTO> finalScore(@PathVariable Integer id) {
-        return new ResponseEntity<>(this.matchService.finalScore(id), HttpStatus.OK);
+        return new ResponseEntity<>(this.gameService.finalScore(id), HttpStatus.OK);
     }
 }

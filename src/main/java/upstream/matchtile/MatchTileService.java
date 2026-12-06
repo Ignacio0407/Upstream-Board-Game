@@ -1,13 +1,8 @@
 package upstream.matchtile;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataAccessException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -17,41 +12,35 @@ import upstream.exceptions.ConflictException;
 import upstream.exceptions.NotValidMoveException;
 import upstream.exceptions.ResourceNotFoundException;
 import upstream.match.Match;
-import upstream.match.MatchService;
 import upstream.matchtile.dto.MTCoordinateDTO;
 import upstream.matchtile.dto.MatchTileDTO;
 import upstream.matchtile.dto.PlaceTileRequest;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.Player;
-import upstream.player.PlayerService;
 import upstream.tile.Tile;
 import upstream.tile.TileService;
 import upstream.tile.TileType;
-import upstream.user.UserService;
 
 @Service
 public class MatchTileService extends BaseServiceWithDTO<MatchTile, MatchTileDTO, Integer>{
-    
-    private static final String ORIENTATION_KEY = "orientation";
 
+    TileService tileService;
     MatchTileRepository matchTileRepository;
     MatchTileMapper matchTileMapper;
-    TileService tileService;
-    MatchService matchService;
-    PlayerService playerService;
-    UserService userService;
     SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public MatchTileService(MatchTileRepository matchTileRepository, MatchTileMapper matchTileMapper, @Lazy TileService tileService, @Lazy MatchService matchService, PlayerService playerService, UserService userService, SimpMessagingTemplate messagingTemplate) {
+    public MatchTileService(TileService tileService, MatchTileRepository matchTileRepository, MatchTileMapper matchTileMapper, SimpMessagingTemplate messagingTemplate) {
         super(matchTileRepository, matchTileMapper);
+        this.tileService = tileService;
         this.matchTileRepository = matchTileRepository;
         this.matchTileMapper = matchTileMapper;
-        this.tileService = tileService;
-        this.matchService = matchService;
-        this.playerService = playerService;
-        this.userService = userService;
         this.messagingTemplate = messagingTemplate;
+    }
+
+    @Transactional(readOnly = true)
+    public Tile getWaterTile() {
+        return this.tileService.findById(1);
     }
 
     public List<MatchTile> findByMatchId(Integer matchId) {
@@ -109,81 +98,52 @@ public class MatchTileService extends BaseServiceWithDTO<MatchTile, MatchTileDTO
         return this.matchTileMapper.toDTOList(matchTiles);
     }
 
+    public void notifyTilePlacement (MatchTileDTO updatedTile) {
+        this.messagingTemplate.convertAndSend("/topic/tiles/place/" + updatedTile.getMatchId(), updatedTile);
+    }
+
+    public void notifyTileRotation (MatchTileDTO updatedTile) {
+        this.messagingTemplate.convertAndSend("/topic/tiles/rotation/" + updatedTile.getMatchId(), updatedTile);
+    }
+
     public Boolean validateTilePlacement(Integer round, Integer y) {
         int maxAllowedRow = round - 1;  
         return y <= maxAllowedRow;
-    }
-    
-    public MatchTile eagleToWater(MatchTile toTravel) {
-        Tile waterTile = tileService.findById(1);
-        toTravel.setTile(waterTile);
-        return this.save(toTravel);
     }
 
     public MatchTile findMyTile (List<MatchTile> matchTiles, Coordinate myCoordinate) {
         return matchTiles.stream().filter(mt -> mt.getCoordinate() != null && mt.getCoordinate().equals(myCoordinate)).findFirst().orElse(null);
     }
 
+    public record Tuple (Match match, MatchTile matchTile) {}
+
     @Transactional
-    public void updateCoordinate(Integer id, PlaceTileRequest request) throws NotValidMoveException {
-        Map<String, Integer> updates = new HashMap<>();
-        updates.put("x", request.x());
-        updates.put("y", request.y());
+    public Tuple updateCoordinate(List<MatchTile> matchTiles, MatchTile matchTile, Match match, Player myPlayer, PlaceTileRequest request) throws NotValidMoveException {
         if (request.orientation() != null) {
-            updates.put(ORIENTATION_KEY, request.orientation());
+            matchTile.setOrientation(request.orientation());
         }
-        updateCoordinate(id, updates);
-    }
-
-    @Transactional
-    public void updateCoordinate(Integer id, Map<String, Integer> updates) throws NotValidMoveException {
-        MatchTile matchTile = this.findById(id);
-        Match match = matchTile.getMatch();
-        Player myPlayer = this.playerService.findMyPlayer(match.getId());
-        if (!match.getActualPlayer().getId().equals(myPlayer.getId())) {
-            throw new NotValidMoveException("It is not your turn!");
-        }
-        if (updates.containsKey(ORIENTATION_KEY) && updates.get(ORIENTATION_KEY) != null) {
-            matchTile.setOrientation(updates.get(ORIENTATION_KEY));
-        }
-        List<MatchTile> matchTiles = this.findByMatchId(matchTile.getMatch().getId());
-        if (!Integer.valueOf(0).equals(updates.get("y"))) {
+        
+        if (!Integer.valueOf(0).equals(request.y())) {
             boolean hasSupport = matchTiles.stream().filter(mT -> mT.getCoordinate() != null)
-                .anyMatch(mT -> mT.getCoordinate().y().equals(updates.get("y") - 1) && mT.getCoordinate().x().equals(updates.get("x")));
+                .anyMatch(mT -> mT.getCoordinate().y().equals(request.y() - 1) && mT.getCoordinate().x().equals(request.x()));
 
-            if (!hasSupport && !updates.get("y").equals(1)) {
-                throw new ResourceNotFoundException("No se puede actualizar el MatchTile en esta ronda", "ID", id);
+            if (!hasSupport && !request.y().equals(1)) {
+                throw new ResourceNotFoundException("No se puede actualizar el MatchTile en esta ronda", "ID", matchTile.getId());
             }
         }
         boolean positionOccupied = matchTiles.stream()
-        .anyMatch(mT -> mT.getCoordinate() != null && mT.getCoordinate().x().equals(updates.get("x")) && mT.getCoordinate().y().equals(updates.get("y")));
+        .anyMatch(mT -> mT.getCoordinate() != null && mT.getCoordinate().x().equals(request.x()) && mT.getCoordinate().y().equals(request.y()));
         if (positionOccupied)
             throw new ConflictException("Ya existe una MatchTile en las coordenadas especificadas.");
     
-        if((matchTile.getMatch().getRound().equals(0) && updates.get("y") > 3) || (matchTile.getMatch().getRound().equals(1) && updates.get("y") > 4)
-        || (matchTile.getMatch().getRound().equals(6) && updates.get("x").equals(1) && updates.get("y").equals(5)))
+        if((matchTile.getMatch().getRound().equals(0) && request.y() > 3) || (matchTile.getMatch().getRound().equals(1) && request.y() > 4)
+        || (matchTile.getMatch().getRound().equals(6) && request.x().equals(1) && request.y().equals(5)))
             throw new ConflictException("No se puede actualizar el MatchTile en esta ronda");
              
-        if (updates.containsKey("x") && updates.containsKey("y")) {
-            matchTile.setCoordinate(new Coordinate(updates.get("x"), updates.get("y")));
+        if (request.x() != null && request.y() != null) {
+            matchTile.setCoordinate(new Coordinate(request.x(), request.y()));
         }
-        this.save(matchTile);
-        MatchTileDTO updatedTile = this.matchTileMapper.toDTO(matchTile);
-        this.messagingTemplate.convertAndSend("/topic/tiles/place/" + updatedTile.getMatchId(), updatedTile);
-        this.playerService.notifyPlayersUpdate(updatedTile.getMatchId());
-        this.matchService.notifyMatchUpdate(match);
-    }
-
-    public void broadcastMatchTileRotation(Integer id, Integer rotation) {
-        MatchTile matchTile = this.findById(id);
-        Match match = matchTile.getMatch();
-        Player myPlayer = this.playerService.findMyPlayer(match.getId());
-        if (!match.getActualPlayer().getId().equals(myPlayer.getId())) {
-            throw new NotValidMoveException("It is not your turn!");
-        }
-        matchTile.setOrientation(rotation);
-        MatchTileDTO updatedTile = this.matchTileMapper.toDTO(matchTile);
-        this.messagingTemplate.convertAndSend("/topic/tiles/rotation/" + updatedTile.getMatchId(), updatedTile);
+        return new Tuple(match, matchTile);
     }
 
     private void createMatchTile(MatchTile matchTile, Tile tile, Match match, List<MatchTile> createdTiles) {
@@ -200,42 +160,33 @@ public class MatchTileService extends BaseServiceWithDTO<MatchTile, MatchTileDTO
         createdTiles.add(matchTile);
     }
 
-    public void createMultipleMatchTiles(Integer id) throws DataAccessException {
-        Match match = this.matchService.findById(id);
-        Tile water = this.tileService.findById(1);
-        Tile rock = this.tileService.findById(2);
-        Tile heron = this.tileService.findById(3);
-        Tile bear = this.tileService.findById(4);
-        Tile eagle = this.tileService.findById(5);
-        Tile jump = this.tileService.findById(6);
+    public List<MatchTile> createMultipleMatchTiles(Match match, List<Tile> tiles) throws DataAccessException {
         List<MatchTile> createdTiles = new ArrayList<>();
         for (int i = 0; i < 7; i++) {
             MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, water, match, createdTiles);
+            this.createMatchTile(matchTile, tiles.get(0), match, createdTiles);
         }
         for (int i = 0; i < 5; i++) {
             MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, rock, match, createdTiles);
+            this.createMatchTile(matchTile, tiles.get(1), match, createdTiles);
         }
         for (int i = 0; i < 5; i++) {
             MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, heron, match, createdTiles);
+            this.createMatchTile(matchTile, tiles.get(2), match, createdTiles);
         }
         for (int i = 0; i < 3; i++) {
             MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, bear, match, createdTiles);
+            this.createMatchTile(matchTile, tiles.get(3), match, createdTiles);
         }
         for (int i = 0; i < 5; i++) {
             MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, eagle, match, createdTiles);
+            this.createMatchTile(matchTile, tiles.get(4), match, createdTiles);
         } 
         for (int i = 0; i < 4; i++) {
             MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, jump, match, createdTiles);
+            this.createMatchTile(matchTile, tiles.get(5), match, createdTiles);
         }    
-        Collections.shuffle(createdTiles);
-        this.saveAll(createdTiles);
-        this.matchService.notifyMatchStarts(match.getId());
+        return createdTiles;
     }
 
 }

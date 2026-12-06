@@ -2,7 +2,7 @@ package upstream.chat;
 
 import java.util.List;
 
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,16 +19,18 @@ public class MessageService extends BaseServiceWithDTO<Message, MessageDTO, Inte
     MessageMapper messageMapper;
     PlayerService playerService;
     MatchService matchService;
-    SimpMessagingTemplate messagingTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public MessageService(MessageRepository messageRepository, MessageMapper messageMapper, PlayerService playerService, MatchService matchService, SimpMessagingTemplate messagingTemplate) {
+    public MessageService(MessageRepository messageRepository, MessageMapper messageMapper, PlayerService playerService, MatchService matchService, ApplicationEventPublisher eventPublisher) {
         super(messageRepository, messageMapper);
         this.messageRepository = messageRepository;
         this.messageMapper = messageMapper;
         this.playerService = playerService;
         this.matchService = matchService;
-        this.messagingTemplate = messagingTemplate;
+        this.eventPublisher = eventPublisher;
     }
+
+    public record MessageSentEvent(MessageDTO messageDTO) {}
     
     public List<MessageDTO> findMatchMessages(Integer matchId) {
         return this.messageRepository.findMessagesByMatchIdDTO(matchId);
@@ -53,8 +55,7 @@ public class MessageService extends BaseServiceWithDTO<Message, MessageDTO, Inte
         Match m = this.matchService.findById(messageDTO.getMatchId());
         Message message = new Message(p, m, sanitizeContent(messageDTO.getContent()));
         this.messageRepository.save(message);
-        MessageDTO dtoToSend = this.messageMapper.toDTO(message);
-        this.messagingTemplate.convertAndSend("/topic/chat/" + m.getId(), dtoToSend);
+        this.eventPublisher.publishEvent(new MessageSentEvent(this.messageMapper.toDTO(message)));
     }
 
     @Override

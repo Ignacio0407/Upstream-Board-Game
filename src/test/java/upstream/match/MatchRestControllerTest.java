@@ -19,7 +19,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import upstream.match.dto.CreateMatchRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -32,9 +31,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import upstream.GameService;
 import upstream.exceptions.ConflictException;
 import upstream.exceptions.NotValidMoveException;
 import upstream.exceptions.ResourceNotFoundException;
+import upstream.match.dto.CreateMatchRequest;
 import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
 
@@ -51,6 +52,9 @@ class MatchRestControllerTest {
 
     @MockBean
     private MatchService matchService;
+
+    @MockBean
+    private GameService gameService;
 
     @Test
     @DisplayName("GET /dashboard - Happy Path")
@@ -75,8 +79,6 @@ class MatchRestControllerTest {
                .andExpect(jsonPath("$").isEmpty());
     }
 
-
-
     @Test
     @DisplayName("POST /matchCreator/{userId} - Happy Path")
     void shouldCreateMatchWMatchCreator() throws Exception {
@@ -86,7 +88,7 @@ class MatchRestControllerTest {
 
         Map<String, String> body = Map.of("name", "New Match", "password", "pass");
 
-        when(matchService.createMatchWMatchCreator(eq(1), any(CreateMatchRequest.class))).thenReturn(dto);
+        when(gameService.createMatchWMatchCreator(eq(1), any(CreateMatchRequest.class))).thenReturn(dto);
 
         mockMvc.perform(post("/api/v1/matches/matchCreator/1")
                .contentType(MediaType.APPLICATION_JSON)
@@ -94,7 +96,7 @@ class MatchRestControllerTest {
                .andExpect(status().isCreated())
                .andExpect(jsonPath("$.name").value("New Match"));
 
-        verify(matchService).createMatchWMatchCreator(eq(1), any(CreateMatchRequest.class));
+        verify(gameService).createMatchWMatchCreator(eq(1), any(CreateMatchRequest.class));
     }
 
     @Test
@@ -102,7 +104,7 @@ class MatchRestControllerTest {
     void shouldFailCreateMatchWhenUserNotFound() throws Exception {
         Map<String, String> body = Map.of("name", "New Match");
 
-        when(matchService.createMatchWMatchCreator(eq(99), any(CreateMatchRequest.class)))
+        when(gameService.createMatchWMatchCreator(eq(99), any(CreateMatchRequest.class)))
             .thenThrow(new ResourceNotFoundException("User not found"));
 
         mockMvc.perform(post("/api/v1/matches/matchCreator/99")
@@ -116,10 +118,10 @@ class MatchRestControllerTest {
     void shouldFailCreateMatchOnMalformedJson() throws Exception {
         mockMvc.perform(post("/api/v1/matches/matchCreator/1")
                .contentType(MediaType.APPLICATION_JSON)
-               .content("{ \"name\": \"Broken JSON ")) // JSON Roto
+               .content("{ \"name\": \"Broken JSON "))
                .andExpect(status().isBadRequest());
 
-        verify(matchService, never()).createMatchWMatchCreator(any(), any(CreateMatchRequest.class));
+        verify(gameService, never()).createMatchWMatchCreator(any(), any(CreateMatchRequest.class));
     }
 
     @Test
@@ -130,25 +132,24 @@ class MatchRestControllerTest {
                .content("{}"))
                .andExpect(status().isBadRequest());
 
-        verify(matchService, never()).createMatchWMatchCreator(any(), any(CreateMatchRequest.class));
+        verify(gameService, never()).createMatchWMatchCreator(any(), any(CreateMatchRequest.class));
     }
-
 
     @Test
     @DisplayName("PATCH /{matchId}/startGame - Happy Path")
     void shouldStartGame() throws Exception {
-        doNothing().when(matchService).startGame(1);
+        doNothing().when(gameService).startGame(1);
 
         mockMvc.perform(patch("/api/v1/matches/1/startGame"))
                .andExpect(status().isOk());
 
-        verify(matchService).startGame(1);
+        verify(gameService).startGame(1);
     }
 
     @Test
     @DisplayName("PATCH /{matchId}/startGame - Negative Path (Match Not Found -> 404)")
     void shouldFailStartGameWhenNotFound() throws Exception {
-        doThrow(new ResourceNotFoundException("Match", "id", 999)).when(matchService).startGame(999);
+        doThrow(new ResourceNotFoundException("Match", "id", 999)).when(gameService).startGame(999);
 
         mockMvc.perform(patch("/api/v1/matches/999/startGame"))
                .andExpect(status().isNotFound());
@@ -160,25 +161,24 @@ class MatchRestControllerTest {
         mockMvc.perform(patch("/api/v1/matches/abc/startGame"))
                .andExpect(status().isBadRequest());
 
-        verify(matchService, never()).startGame(any());
+        verify(gameService, never()).startGame(any());
     }
-
 
     @Test
     @DisplayName("PATCH /{matchId}/changephase/{playerId} - Happy Path")
     void shouldChangePhase() throws Exception {
-        doNothing().when(matchService).changePhase(1, 2);
+        doNothing().when(gameService).changePhase(1, 2);
 
         mockMvc.perform(patch("/api/v1/matches/1/changephase/2"))
                .andExpect(status().isOk());
 
-        verify(matchService).changePhase(1, 2);
+        verify(gameService).changePhase(1, 2);
     }
 
     @Test
     @DisplayName("PATCH /{matchId}/changephase/{playerId} - Negative Path (Not Turn -> 400)")
     void shouldFailChangePhaseWhenNotPlayersTurn() throws Exception {
-        doThrow(new NotValidMoveException("It is not your turn!")).when(matchService).changePhase(1, 2);
+        doThrow(new NotValidMoveException("It is not your turn!")).when(gameService).changePhase(1, 2);
 
         mockMvc.perform(patch("/api/v1/matches/1/changephase/2"))
                .andExpect(status().isBadRequest());
@@ -190,9 +190,8 @@ class MatchRestControllerTest {
         mockMvc.perform(patch("/api/v1/matches/1/changephase/abc"))
                .andExpect(status().isBadRequest());
 
-        verify(matchService, never()).changePhase(any(), any());
+        verify(gameService, never()).changePhase(any(), any());
     }
-
 
     @Test
     @DisplayName("PATCH /finalscore/{id} - Happy Path")
@@ -201,7 +200,7 @@ class MatchRestControllerTest {
         dto.setId(1);
         dto.setFinalScoreCalculated(true);
 
-        when(matchService.finalScore(1)).thenReturn(dto);
+        when(gameService.finalScore(1)).thenReturn(dto);
 
         mockMvc.perform(patch("/api/v1/matches/finalscore/1"))
                .andExpect(status().isOk())
@@ -211,7 +210,7 @@ class MatchRestControllerTest {
     @Test
     @DisplayName("PATCH /finalscore/{id} - Negative Path (Already Calculated -> 409)")
     void shouldFailFinalScoreWhenConflict() throws Exception {
-        when(matchService.finalScore(1))
+        when(gameService.finalScore(1))
             .thenThrow(new ConflictException("Final score for this match has already been calculated"));
 
         mockMvc.perform(patch("/api/v1/matches/finalscore/1"))
@@ -224,6 +223,6 @@ class MatchRestControllerTest {
         mockMvc.perform(patch("/api/v1/matches/finalscore/invalidId"))
                .andExpect(status().isBadRequest());
 
-        verify(matchService, never()).finalScore(any());
+        verify(gameService, never()).finalScore(any());
     }
 }

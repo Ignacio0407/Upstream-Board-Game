@@ -15,7 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import upstream.model.BaseRestControllerWithDTO;
-import upstream.salmonmatch.SalmonMatchService.MoveRequest;
+import upstream.GameService;
+import upstream.GameService.MoveRequest;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
 
 @RestController
@@ -23,11 +24,13 @@ import upstream.salmonmatch.dto.SalmonMatchDTO;
 public class SalmonMatchController extends BaseRestControllerWithDTO<SalmonMatch, SalmonMatchDTO, Integer>{
 
     SalmonMatchService salmonMatchService;
+    GameService gameService;
 
     @Autowired
-    public SalmonMatchController(SalmonMatchService salmonMatchService) {
+    public SalmonMatchController(SalmonMatchService salmonMatchService, GameService gameService) {
         super(salmonMatchService);
         this.salmonMatchService = salmonMatchService;
+        this.gameService = gameService;
     }
 
     @GetMapping("/match/{matchId}")
@@ -39,13 +42,13 @@ public class SalmonMatchController extends BaseRestControllerWithDTO<SalmonMatch
     public ResponseEntity<Void> updateCoordinateBatch(
             @PathVariable Integer id, 
             @RequestBody List<@Valid MoveRequest> pendingMoves) {
-        this.salmonMatchService.updateCoordinateBatch(id, pendingMoves);
+        this.gameService.updateCoordinateBatch(id, pendingMoves);
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/player/{playerId}")
     public ResponseEntity<Void> create(@PathVariable("playerId") Integer playerId) {
-        this.salmonMatchService.create(playerId);
+        this.gameService.createSalmonMachesForPlayer(playerId);
         return new ResponseEntity<>(HttpStatus.OK);
     }
 

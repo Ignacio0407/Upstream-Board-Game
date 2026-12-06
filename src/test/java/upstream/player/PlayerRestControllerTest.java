@@ -19,7 +19,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import upstream.player.playerdto.CreatePlayerRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -32,11 +31,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import upstream.exceptions.AccessDeniedException;
-import upstream.match.MatchService;
+import upstream.GameService;
+import upstream.exceptions.NotValidMoveException;
+import upstream.player.playerdto.CreatePlayerRequest;
 import upstream.player.playerdto.LobbyPlayerDTO;
 import upstream.player.playerdto.PlayerDTO;
-import upstream.user.UserService;
 
 @WebMvcTest(controllers = PlayerRestController.class,
     excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = WebSecurityConfigurer.class))
@@ -53,20 +52,17 @@ class PlayerRestControllerTest {
     private PlayerService playerService;
 
     @MockBean
-    private UserService userService;
-
-    @MockBean
-    private MatchService matchService;
+    private GameService gameService;
 
     @Test
     @DisplayName("DELETE /api/v1/players/{id} - Happy Path")
     void shouldDeletePlayer() throws Exception {
-        doNothing().when(playerService).deleteById(1);
+        doNothing().when(gameService).deleteById(1);
 
         mockMvc.perform(delete("/api/v1/players/{id}", 1))
                .andExpect(status().isNoContent());
 
-        verify(playerService).deleteById(1);
+        verify(gameService).deleteById(1);
     }
 
     @Test
@@ -90,14 +86,16 @@ class PlayerRestControllerTest {
 
         LobbyPlayerDTO lobbyDto = new LobbyPlayerDTO();
         lobbyDto.setMatchId(1);
-        
-        when(playerService.createPlayerInMatch(eq(1), any(CreatePlayerRequest.class))).thenReturn(lobbyDto);
+
+        when(gameService.createPlayerInMatch(eq(1), any(CreatePlayerRequest.class))).thenReturn(lobbyDto);
 
         mockMvc.perform(post("/api/v1/players/match/{id}", 1)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(requestBody)))
                .andExpect(status().isCreated())
                .andExpect(jsonPath("$.matchId").value(1));
+
+        verify(gameService).createPlayerInMatch(eq(1), any(CreatePlayerRequest.class));
     }
 
     @Test
@@ -105,19 +103,19 @@ class PlayerRestControllerTest {
     void shouldSetPlayerEnergyToZero() throws Exception {
         doNothing().when(playerService).setEnergyToZero(1);
 
-        mockMvc.perform(patch("/api/v1/players/{id}/energy", 1)) // Ya no enviamos body
+        mockMvc.perform(patch("/api/v1/players/{id}/energy", 1))
                .andExpect(status().isOk());
 
         verify(playerService).setEnergyToZero(1);
     }
 
     @Test
-    @DisplayName("PATCH /api/v1/players/{id}/energy - Edge Case (Not player turn -> 403)")
-    void shouldReturnBadRequestOnEnergyTypeMismatch() throws Exception {
-        doThrow(new AccessDeniedException("It is not your turn!")).when(playerService).setEnergyToZero(1);
+    @DisplayName("PATCH /api/v1/players/{id}/energy - Edge Case (Not player turn -> 400)")
+    void shouldReturnBadRequestWhenNotPlayersTurnOnEnergy() throws Exception {
+        doThrow(new NotValidMoveException("It is not your turn!")).when(playerService).setEnergyToZero(1);
 
         mockMvc.perform(patch("/api/v1/players/{id}/energy", 1))
-               .andExpect(status().isForbidden());
+               .andExpect(status().isBadRequest());
 
         verify(playerService).setEnergyToZero(1);
     }

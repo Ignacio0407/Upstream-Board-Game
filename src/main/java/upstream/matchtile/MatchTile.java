@@ -42,4 +42,9 @@ public class MatchTile extends BaseEntity {
         return this.getSalmonsNumber() >= this.getCapacity();
     }
 
+    public MatchTile eagleToWater(Tile waterTile) {
+        this.setTile(waterTile);
+        return this;
+    }
+
 }

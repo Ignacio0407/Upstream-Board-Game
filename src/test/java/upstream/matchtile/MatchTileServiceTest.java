@@ -2,16 +2,11 @@ package upstream.matchtile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,14 +21,13 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import upstream.coordinate.Coordinate;
 import upstream.exceptions.ConflictException;
-import upstream.exceptions.NotValidMoveException;
 import upstream.exceptions.ResourceNotFoundException;
-import upstream.matchtile.dto.MTCoordinateDTO;
 import upstream.match.Match;
-import upstream.match.MatchService;
+import upstream.matchtile.MatchTileService.Tuple;
+import upstream.matchtile.dto.MTCoordinateDTO;
 import upstream.matchtile.dto.MatchTileDTO;
+import upstream.matchtile.dto.PlaceTileRequest;
 import upstream.player.Player;
-import upstream.player.PlayerService;
 import upstream.tile.Tile;
 import upstream.tile.TileService;
 import upstream.tile.TileType;
@@ -44,11 +38,9 @@ class MatchTileServiceTest {
     @InjectMocks
     private MatchTileService matchTileService;
 
+    @Mock private TileService tileService;
     @Mock private MatchTileRepository matchTileRepository;
     @Mock private MatchTileMapper matchTileMapper;
-    @Mock private TileService tileService;
-    @Mock private MatchService matchService;
-    @Mock private PlayerService playerService;
     @Mock private SimpMessagingTemplate messagingTemplate;
 
     private Match match;
@@ -72,8 +64,20 @@ class MatchTileServiceTest {
         matchTile.setCoordinate(new Coordinate(1, 0));
     }
 
+    // ── getWaterTile ──────────────────────────────────────────────────────────
+
+    @Test
+    void shouldReturnWaterTile() {
+        Tile waterTile = new Tile();
+        waterTile.setId(1);
+        waterTile.setType(TileType.WATER);
+        when(tileService.findById(1)).thenReturn(waterTile);
+
+        assertThat(matchTileService.getWaterTile()).isEqualTo(waterTile);
+    }
+
     // ── validateTilePlacement ─────────────────────────────────────────────────
-    
+
     @ParameterizedTest(name = "Round {0}, y={1} -> valid={2}")
     @CsvSource({
         "1, 0, true",
@@ -87,25 +91,7 @@ class MatchTileServiceTest {
         assertThat(matchTileService.validateTilePlacement(round, y)).isEqualTo(expected);
     }
 
-    // ── updateCoordinate — Turn Validation ────────────────────────────────────
-
-    @Test
-    void shouldThrowWhenNotPlayersTurnOnUpdateCoordinate() {
-        Player otherPlayer = new Player();
-        otherPlayer.setId(2);
-        match.setActualPlayer(otherPlayer); // Es el turno de otro jugador
-
-        when(matchTileRepository.findById(1)).thenReturn(Optional.of(matchTile));
-        when(playerService.findMyPlayer(match.getId())).thenReturn(player); // Mi jugador es el 1
-        
-        Map<String, Integer> upd = Map.of("x", 1, "y", 2, "orientation", 0);
-        
-        assertThatThrownBy(() -> matchTileService.updateCoordinate(1, upd))
-                .isInstanceOf(NotValidMoveException.class)
-                .hasMessageContaining("It is not your turn!");
-    }
-
-    // ── updateCoordinate — Round restrictions ─────────────────────────────────
+    // ── updateCoordinate — Round & Board Restrictions ─────────────────────────
 
     @ParameterizedTest(name = "Round {0}, position ({1},{2}) -> expected exception={3}")
     @CsvSource({
@@ -118,111 +104,46 @@ class MatchTileServiceTest {
     })
     void shouldEnforcePlacementRestrictionsPerRound(int round, int x, int y, boolean expectException) {
         match.setRound(round);
-        
-        Map<String, Integer> upd = Map.of("x", x, "y", y, "orientation", 0);
-
-        lenient().when(matchTileRepository.findById(1)).thenReturn(Optional.of(matchTile));
-        lenient().when(playerService.findMyPlayer(match.getId())).thenReturn(player); // Turn check passes
+        PlaceTileRequest request = new PlaceTileRequest(x, y, 0);
 
         List<MatchTile> existingTiles = new ArrayList<>();
-        // Inyectamos soporte para que no salte ResourceNotFoundException por falta de apoyo en Y-1
         if (y != 0) {
             MatchTile pred = new MatchTile();
             pred.setCoordinate(new Coordinate(x, y - 1));
             existingTiles.add(pred);
         }
 
-        lenient().when(matchTileRepository.findByMatchId(1)).thenReturn(existingTiles);
-        lenient().when(matchTileRepository.save(any())).thenReturn(matchTile);
-        
-        MatchTileDTO dto = new MatchTileDTO();
-        dto.setMatchId(1);
-        lenient().when(matchTileMapper.toDTO(any())).thenReturn(dto);
-
         if (expectException) {
-            assertThatThrownBy(() -> matchTileService.updateCoordinate(1, upd))
+            assertThatThrownBy(() -> matchTileService.updateCoordinate(existingTiles, matchTile, match, player, request))
                     .isInstanceOf(ConflictException.class)
                     .hasMessageContaining("No se puede actualizar el MatchTile en esta ronda");
         } else {
-            matchTileService.updateCoordinate(1, upd); // Debe pasar sin excepción
+            Tuple result = matchTileService.updateCoordinate(existingTiles, matchTile, match, player, request);
+            assertThat(result.matchTile().getCoordinate()).isEqualTo(new Coordinate(x, y));
+            assertThat(result.matchTile().getOrientation()).isZero();
         }
     }
 
-    // ── updateCoordinate — Occupied position ──────────────────────────────────
-
     @Test
     void shouldThrowWhenPositionAlreadyOccupied() {
-        Map<String, Integer> upd = Map.of("x", 1, "y", 1, "orientation", 0);
+        PlaceTileRequest request = new PlaceTileRequest(1, 1, 0);
 
+        MatchTile support = new MatchTile();
+        support.setCoordinate(new Coordinate(1, 0));
         MatchTile occupying = new MatchTile();
-        occupying.setCoordinate(new Coordinate(1, 1)); // Misma posición
+        occupying.setCoordinate(new Coordinate(1, 1));
 
-        when(matchTileRepository.findById(1)).thenReturn(Optional.of(matchTile));
-        when(playerService.findMyPlayer(match.getId())).thenReturn(player);
-        when(matchTileRepository.findByMatchId(1)).thenReturn(List.of(occupying)); // Simula que ya hay una loseta
-
-        assertThatThrownBy(() -> matchTileService.updateCoordinate(1, upd))
+        assertThatThrownBy(() -> matchTileService.updateCoordinate(List.of(support, occupying), matchTile, match, player, request))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("Ya existe una MatchTile");
     }
 
-    // ── updateCoordinate — Happy path ─────────────────────────────────────────
-
     @Test
-    void shouldUpdateCoordinateAndOrientationSuccessfullyAndNotifyEveryone() {
-        Map<String, Integer> upd = Map.of("x", 2, "y", 0, "orientation", 3);
-        
-        MatchTileDTO dto = new MatchTileDTO();
-        dto.setMatchId(match.getId());
+    void shouldThrowWhenTileLacksSupportBelow() {
+        PlaceTileRequest request = new PlaceTileRequest(1, 2, 0);
 
-        when(matchTileRepository.findById(1)).thenReturn(Optional.of(matchTile));
-        when(playerService.findMyPlayer(match.getId())).thenReturn(player);
-        when(matchTileRepository.findByMatchId(1)).thenReturn(List.of(matchTile));
-        when(matchTileMapper.toDTO(matchTile)).thenReturn(dto);
-
-        matchTileService.updateCoordinate(1, upd);
-
-        // Verifica que se actualizaron los estados
-        assertThat(matchTile.getCoordinate()).isEqualTo(new Coordinate(2, 0));
-        assertThat(matchTile.getOrientation()).isEqualTo(3);
-        verify(matchTileRepository).save(matchTile);
-        
-        // Verifica que se lanzaron los 3 eventos correspondientes
-        verify(messagingTemplate).convertAndSend("/topic/tiles/place/1", dto);
-        verify(playerService).notifyPlayersUpdate(1);
-        verify(matchService).notifyMatchUpdate(match);
-    }
-
-    // ── broadcastMatchTileRotation ────────────────────────────────────────────
-
-    @Test
-    void shouldBroadcastRotationWithoutSavingToDatabase() {
-        MatchTileDTO dto = new MatchTileDTO();
-        dto.setMatchId(match.getId());
-        
-        when(matchTileRepository.findById(1)).thenReturn(Optional.of(matchTile));
-        when(playerService.findMyPlayer(match.getId())).thenReturn(player);
-        when(matchTileMapper.toDTO(matchTile)).thenReturn(dto);
-
-        matchTileService.broadcastMatchTileRotation(1, 4);
-
-        assertThat(matchTile.getOrientation()).isEqualTo(4);
-        verify(messagingTemplate).convertAndSend("/topic/tiles/rotation/1", dto);
-        verify(matchTileRepository, never()).save(any());
-    }
-
-    @Test
-    void shouldThrowWhenNotPlayersTurnOnBroadcastRotation() {
-        Player otherPlayer = new Player();
-        otherPlayer.setId(2);
-        match.setActualPlayer(otherPlayer); // Turno de otro
-        
-        when(matchTileRepository.findById(1)).thenReturn(Optional.of(matchTile));
-        when(playerService.findMyPlayer(match.getId())).thenReturn(player);
-        
-        assertThatThrownBy(() -> matchTileService.broadcastMatchTileRotation(1, 3))
-                .isInstanceOf(NotValidMoveException.class)
-                .hasMessageContaining("It is not your turn!");
+        assertThatThrownBy(() -> matchTileService.updateCoordinate(List.of(matchTile), matchTile, match, player, request))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     // ── findMyTile ────────────────────────────────────────────────────────────
@@ -246,50 +167,65 @@ class MatchTileServiceTest {
         assertThat(result).isNull();
     }
 
-    // ── eagleToWater ──────────────────────────────────────────────────────────
-
-    @Test
-    void shouldConvertEagleTileToWater() {
-        Tile waterTile = new Tile();
-        waterTile.setType(TileType.WATER);
-
-        when(tileService.findById(1)).thenReturn(waterTile);
-        when(matchTileRepository.save(matchTile)).thenReturn(matchTile);
-
-        MatchTile result = matchTileService.eagleToWater(matchTile);
-
-        assertThat(result.getTile().getType()).isEqualTo(TileType.WATER);
-        verify(matchTileRepository).save(matchTile);
-    }
-
     // ── createMultipleMatchTiles ──────────────────────────────────────────────
 
+    private List<Tile> sixCatalogTiles(TileType rockOrDefaultType) {
+        List<Tile> tiles = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Tile t = new Tile();
+            t.setId(i + 1);
+            t.setType(rockOrDefaultType);
+            tiles.add(t);
+        }
+        return tiles;
+    }
+
     @Test
-    void shouldCreate29MatchTilesOnGameStart() {
-        Tile tile = new Tile();
-        tile.setType(TileType.WATER);
-        when(tileService.findById(any())).thenReturn(tile);
-        when(matchService.findById(1)).thenReturn(match);
+    void shouldCreate29MatchTilesWithCorrectCounts() {
+        List<Tile> catalog = List.of(
+            tileOf(TileType.WATER),
+            tileOf(TileType.ROCK),
+            tileOf(TileType.HERON),
+            tileOf(TileType.BEAR),
+            tileOf(TileType.EAGLE),
+            tileOf(TileType.JUMP)
+        );
 
-        matchTileService.createMultipleMatchTiles(1);
+        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match, catalog);
 
-        verify(matchTileRepository, atLeastOnce()).saveAll(any());
-        verify(matchService).notifyMatchStarts(1);
+        assertThat(created).hasSize(29);
+        assertThat(created.stream().filter(mt -> mt.getTile().getType() == TileType.ROCK)).hasSize(5);
     }
 
     @Test
     void shouldSetRockCapacityToPlayersMinusOneWhenMoreThan2Players() {
         match.setPlayersNumber(4);
-        Tile rockTile = new Tile();
-        rockTile.setType(TileType.ROCK);
+        List<Tile> catalog = sixCatalogTiles(TileType.ROCK);
 
-        when(tileService.findById(any())).thenReturn(rockTile);
-        when(matchService.findById(1)).thenReturn(match);
+        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match, catalog);
 
-        matchTileService.createMultipleMatchTiles(1);
-
-        verify(matchTileRepository, atLeastOnce()).saveAll(any());
+        assertThat(created).hasSize(29);
+        assertThat(created).allMatch(mt -> mt.getCapacity().equals(3));
     }
+
+    @Test
+    void shouldSetRockCapacityToTwoWhenTwoOrLessPlayers() {
+        match.setPlayersNumber(2);
+        List<Tile> catalog = sixCatalogTiles(TileType.ROCK);
+
+        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match, catalog);
+
+        assertThat(created).hasSize(29);
+        assertThat(created).allMatch(mt -> mt.getCapacity().equals(2));
+    }
+
+    private Tile tileOf(TileType type) {
+        Tile t = new Tile();
+        t.setType(type);
+        return t;
+    }
+
+    // ── Repository & Notification helpers ─────────────────────────────────────
 
     @Test
     void testVariousFindMethods() {
@@ -342,26 +278,18 @@ class MatchTileServiceTest {
     }
 
     @Test
-    void testToDTO_NullAndList() {
+    void testToDTO_NullAndListAndNotifications() {
         assertThat(matchTileService.toDTO((MatchTile) null)).isNull();
 
         MatchTileDTO dto = new MatchTileDTO();
+        dto.setMatchId(1);
         when(matchTileMapper.toDTOList(List.of(matchTile))).thenReturn(List.of(dto));
         assertThat(matchTileService.toDTOList(List.of(matchTile))).containsExactly(dto);
+
+        matchTileService.notifyTilePlacement(dto);
+        verify(messagingTemplate).convertAndSend("/topic/tiles/place/1", dto);
+
+        matchTileService.notifyTileRotation(dto);
+        verify(messagingTemplate).convertAndSend("/topic/tiles/rotation/1", dto);
     }
-
-    @Test
-    void shouldSetRockCapacityToTwoWhenTwoOrLessPlayers() {
-        match.setPlayersNumber(2);
-        Tile rockTile = new Tile();
-        rockTile.setType(TileType.ROCK);
-
-        when(tileService.findById(any())).thenReturn(rockTile);
-        when(matchService.findById(1)).thenReturn(match);
-
-        matchTileService.createMultipleMatchTiles(1);
-
-        verify(matchTileRepository, atLeastOnce()).saveAll(any());
-    }
-
 }

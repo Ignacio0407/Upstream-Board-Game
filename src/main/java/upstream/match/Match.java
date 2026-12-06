@@ -1,5 +1,6 @@
 package upstream.match;
 
+import upstream.exceptions.NotValidMoveException;
 import upstream.model.NamedEntity;
 import upstream.player.Player;
 import upstream.user.User;
@@ -53,6 +54,13 @@ public class Match extends NamedEntity {
 
 	public Match() {
 		// Empty constructor for tests
+	}
+
+	public void isPlayerTurn (Player player) {
+		if (this.getActualPlayer() == null || this.getActualPlayer().getId() == null ||
+			!this.getActualPlayer().getId().equals(player.getId())) {
+            throw new NotValidMoveException("It is not your turn!");
+        }
 	}
 
 }

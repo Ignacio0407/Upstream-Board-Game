@@ -18,7 +18,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import upstream.matchtile.dto.PlaceTileRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -30,10 +29,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import upstream.GameService;
 import upstream.configuration.SecurityConfiguration;
 import upstream.exceptions.ConflictException;
 import upstream.exceptions.ResourceNotFoundException;
 import upstream.matchtile.dto.MatchTileDTO;
+import upstream.matchtile.dto.PlaceTileRequest;
 
 @WebMvcTest(controllers = MatchTileController.class,
     excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = SecurityConfiguration.class))
@@ -48,6 +49,9 @@ class MatchTileControllerTest {
 
     @MockBean
     private MatchTileService matchTileService;
+
+    @MockBean
+    private GameService gameService;
 
     // ── GET /match/{id} ───────────────────────────────────────────────────────
 
@@ -91,14 +95,14 @@ class MatchTileControllerTest {
     void shouldUpdateMatchTileSuccessfully() throws Exception {
         Map<String, Integer> updates = Map.of("x", 0, "y", 0);
 
-        doNothing().when(matchTileService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+        doNothing().when(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
 
         mockMvc.perform(patch("/api/v1/matchTiles/{id}", 1)
                .contentType(MediaType.APPLICATION_JSON)
                .content(objectMapper.writeValueAsString(updates)))
                .andExpect(status().isOk());
-        
-        verify(matchTileService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+
+        verify(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
     }
 
     @Test
@@ -107,7 +111,7 @@ class MatchTileControllerTest {
         Map<String, Integer> updates = Map.of("x", 0, "y", 0);
 
         doThrow(new ConflictException("Position occupied"))
-            .when(matchTileService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+            .when(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
 
         mockMvc.perform(patch("/api/v1/matchTiles/{id}", 1)
                .contentType(MediaType.APPLICATION_JSON)
@@ -121,7 +125,7 @@ class MatchTileControllerTest {
         Map<String, Integer> updates = Map.of("x", 1, "y", 1);
 
         doThrow(new ResourceNotFoundException("Tile not found"))
-            .when(matchTileService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+            .when(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
 
         mockMvc.perform(patch("/api/v1/matchTiles/{id}", 1)
                .contentType(MediaType.APPLICATION_JSON)
@@ -134,25 +138,25 @@ class MatchTileControllerTest {
     void shouldFailUpdateOnMalformedJson() throws Exception {
         mockMvc.perform(patch("/api/v1/matchTiles/{id}", 1)
                .contentType(MediaType.APPLICATION_JSON)
-               .content("{ \"x\": 1, \"y\": }")) // Broken JSON
+               .content("{ \"x\": 1, \"y\": }"))
                .andExpect(status().isBadRequest());
 
-        verify(matchTileService, never()).updateCoordinate(any(), any(PlaceTileRequest.class));
+        verify(gameService, never()).updateCoordinate(any(), any(PlaceTileRequest.class));
     }
 
-    // ── MESSAGE MAPPING /{id}/rotation ────────────────────────────────────────
+    // ── PATCH /{id}/rotate ────────────────────────────────────────────────────
 
     @Test
     @DisplayName("PATCH /{id}/rotate - Happy Path")
     void shouldBroadcastMatchTileRotation() throws Exception {
-        doNothing().when(matchTileService).broadcastMatchTileRotation(1, 90);
+        doNothing().when(gameService).broadcastMatchTileRotation(1, 90);
 
         mockMvc.perform(patch("/api/v1/matchTiles/{id}/rotate", 1)
                .contentType(MediaType.APPLICATION_JSON)
                .content("{\"rotation\": 90}"))
                .andExpect(status().isOk());
 
-        verify(matchTileService).broadcastMatchTileRotation(1, 90);
+        verify(gameService).broadcastMatchTileRotation(1, 90);
     }
 
     // ── POST /createMatchTiles/{matchId} ──────────────────────────────────────
@@ -160,19 +164,19 @@ class MatchTileControllerTest {
     @Test
     @DisplayName("POST /createMatchTiles/{matchId} - Happy Path")
     void shouldCreateMultipleMatchTiles() throws Exception {
-        doNothing().when(matchTileService).createMultipleMatchTiles(1);
+        doNothing().when(gameService).createMultipleMatchTiles(1);
 
         mockMvc.perform(post("/api/v1/matchTiles/createMatchTiles/{matchId}", 1))
                .andExpect(status().isCreated());
 
-        verify(matchTileService).createMultipleMatchTiles(1);
+        verify(gameService).createMultipleMatchTiles(1);
     }
 
     @Test
     @DisplayName("POST /createMatchTiles/{matchId} - Negative Path (Match Not Found -> 404)")
     void shouldFailCreateMultipleWhenMatchNotFound() throws Exception {
         doThrow(new ResourceNotFoundException("Match not found"))
-            .when(matchTileService).createMultipleMatchTiles(99);
+            .when(gameService).createMultipleMatchTiles(99);
 
         mockMvc.perform(post("/api/v1/matchTiles/createMatchTiles/{matchId}", 99))
                .andExpect(status().isNotFound());
@@ -184,6 +188,6 @@ class MatchTileControllerTest {
         mockMvc.perform(post("/api/v1/matchTiles/createMatchTiles/notAnInteger"))
                .andExpect(status().isBadRequest());
 
-        verify(matchTileService, never()).createMultipleMatchTiles(any());
+        verify(gameService, never()).createMultipleMatchTiles(any());
     }
 }
