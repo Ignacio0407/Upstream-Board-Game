@@ -20,29 +20,22 @@ function dismiss(alerts: any[], id:string, setAlerts:React.Dispatch<React.SetSta
  * @param {number} id - A unique identifier for the alert.
  * @param {Array} alerts - The current list of alerts being displayed.
  * @param {Function} setAlerts - A function to update the list of alerts.
- * @param {((message: string) => void) | undefined} setMessage - A function to set the message for the modal.
- * @param {((visible: boolean) => void) | undefined} setVisible - A function to control the visibility of the modal.
  *
  * @example
  * getDeleteAlertsOrModal(responseJson, "123", currentAlerts, setCurrentAlerts, setModalMessage, setModalVisible);
  */
 
-export default function getDeleteAlertsOrModal(json: { statusCode: any; message: any }, id:number, alerts: any[], setAlerts: Dispatch<SetStateAction<Alert[]>>, setMessage: ((message:string) => void) | undefined, setVisible: ((visible: boolean) => void) | undefined) {
-    if (json.statusCode) {
-        if (setMessage) setMessage(json.message);
-        if (setVisible)setVisible(true);
-    }
-    else {
-        const alertId = `alert-${id}`
-        setAlerts([
-            ...alerts,
-            {
-                alert: <Alert toggle={() => dismiss(alerts, alertId, setAlerts)} key={"alert-" + id} id={alertId} color="info">
-                    {json.message}
-                </Alert>,
-                id: alertId
-            }
-        ]);
-    }
+export default function getDeleteAlertsOrModal(json: { statusCode: any; message: any }, id:number, alerts: any[], setAlerts: Dispatch<SetStateAction<Alert[]>>) {
+
+    const alertId = `alert-${id}`
+    setAlerts([
+        ...alerts,
+        {
+            alert: <Alert toggle={() => dismiss(alerts, alertId, setAlerts)} key={"alert-" + id} id={alertId} color="info">
+                {json.message}
+            </Alert>,
+            id: alertId
+        }
+    ]);
 }
 

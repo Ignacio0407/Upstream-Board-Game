@@ -8,9 +8,6 @@ import { get } from "./fetchers.ts";
  * @param {any} initial - The initial value for the `data` state.
  * @param {string} url - The URL from which to fetch the data. If not provided, the fetch request will not be initiated.
  * @param {string|null} jwt - The JSON Web Token (JWT) for authorization. If provided, the token will be included in the request headers.
- * @param {function|null} setMessage - Function to update the message state based on the server's response. If `null`, alerts will be used instead.
- * @param {function} setVisible - Function to control the visibility of the message or alert.
- * @param {string|null} [id=null] - Optional parameter to control fetch behavior. If `id` is `"new"`, the fetch request is skipped.
  * 
  * @returns {[any, function]} - Returns an array with two elements:
  *   - `data`: The state variable holding the fetched data.
@@ -19,44 +16,29 @@ import { get } from "./fetchers.ts";
  * @example
  * const [data, setData] = useFetchState({}, 'https://api.example.com/data ', jwtToken, setMessage, setVisible);
  */
-export default function useFetchState<T>(initial: T, url: string | null, jwt: string | null, 
-  setMessage?: ((message: string) => void) | null, setVisible?: (visible: boolean) => void, id: string | null = null): 
-  [T, React.Dispatch<React.SetStateAction<T>>] {
-  
-  const [data, setData] = useState<T>(initial);
-  useEffect(() => {
-    if (url && (!id || id !== "new")) {
-      let ignore = false;
+export default function useFetchState<T>(initial: T, url: string | null, jwt: string | null): [T, React.Dispatch<React.SetStateAction<T>>] {
+    
+    const [data, setData] = useState(initial);
 
-      get(url, jwt)
-        .then(response => response.json())
-        .then(json => {
-          if (!ignore) {
-            if (json.message) {
-              if (setMessage) {
-                setMessage(json.message);
-                if (setVisible) setVisible(true);
-              } else {
-                window.alert(json.message);
-              }
-            } else {
-              setData(json);
-            }
-          }
-        })
-        .catch((error_) => {
-          console.error(error_);
-          if (setMessage) {
-            setMessage("Failed to fetch data");
-          }
-          if (setVisible) setVisible(true);
-        });
+    useEffect(() => {
+        if (!url) return;
 
-      return () => {
-        ignore = true;
-      };
-    }
-  }, [url, id, jwt, setMessage, setVisible]);
+        let ignore = false;
 
-  return [data, setData];
+        get(url, jwt)
+            .then(r => r.json())
+            .then(json => {
+                if (!ignore) {
+                    setData(json);
+                }
+            })
+            .catch(console.error);
+
+        // To avoid setting data if the parent component has already been dismounted. AbortController could be used, too.
+        return () => {
+            ignore = true;
+        };
+    }, [url, jwt]);
+
+    return [data, setData];
 }

@@ -25,7 +25,7 @@ export default function UserListAdmin() {
   const [message, setMessage] = useState("");
   const [visible, setVisible] = useState(false);
   const [alerts, setAlerts] = useState<any[]>([]);
-  const [users, setUsers] = useFetchState<UserList[]>([], "/api/v1/users/listing", jwt, setMessage, setVisible);
+  const [users, setUsers] = useFetchState<UserList[]>([], "/api/v1/users/listing", jwt);
   const actualUser = tokenService.getUser();
 
   function renderUser(user: UserList) {
@@ -83,7 +83,7 @@ export default function UserListAdmin() {
         /* 🗑️ Delete */
         deleteCondition={true}
         deleteButton={(u) =>
-          deleteFromList(`/api/v1/users`, u.id, [users, setUsers], [alerts, setAlerts], setMessage, setVisible)}
+          deleteFromList(`/api/v1/users`, u.id, [users, setUsers], [alerts, setAlerts])}
 
         /* 🔍 SearchBar */
         searchBarPlaceholder="Search users"

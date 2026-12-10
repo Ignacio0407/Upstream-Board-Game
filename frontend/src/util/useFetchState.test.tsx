@@ -45,38 +45,6 @@ describe("useFetchState Hook", () => {
         });
     });
 
-    it("handles json.message by calling setMessage if provided", async () => {
-        const mockResponse = { message: "Server Message" };
-        const setMessage = vi.fn();
-        const setVisible = vi.fn();
-        vi.mocked(fetchers.get).mockResolvedValue({
-            ok: true,
-            json: async () => mockResponse,
-        } as Response);
-
-        renderHook(() => useFetchState(null, "/api/test", "fake-jwt", setMessage, setVisible));
-
-        await waitFor(() => {
-            expect(setMessage).toHaveBeenCalledWith("Server Message");
-            expect(setVisible).toHaveBeenCalledWith(true);
-        });
-    });
-
-    it("handles json.message by calling setMessage without setVisible if setVisible is missing", async () => {
-        const mockResponse = { message: "Server Message" };
-        const setMessage = vi.fn();
-        vi.mocked(fetchers.get).mockResolvedValue({
-            ok: true,
-            json: async () => mockResponse,
-        } as Response);
-
-        renderHook(() => useFetchState(null, "/api/test", "fake-jwt", setMessage));
-
-        await waitFor(() => {
-            expect(setMessage).toHaveBeenCalledWith("Server Message");
-        });
-    });
-
     it("handles fetch failure without setMessage or setVisible callbacks", async () => {
         const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         vi.mocked(fetchers.get).mockRejectedValue(new Error("Network Fail"));
@@ -87,27 +55,6 @@ describe("useFetchState Hook", () => {
             expect(consoleSpy).toHaveBeenCalled();
         });
         consoleSpy.mockRestore();
-    });
-
-    it("handles fetch failure with setMessage or setVisible", async () => {
-        const setMessage = vi.fn();
-        const setVisible = vi.fn();
-        const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-        vi.mocked(fetchers.get).mockRejectedValue(new Error("Network Fail"));
-
-        renderHook(() => useFetchState(null, "/api/test", "fake-jwt", setMessage, setVisible));
-
-        await waitFor(() => {
-            expect(setMessage).toHaveBeenCalledWith("Failed to fetch data");
-            expect(setVisible).toHaveBeenCalledWith(true);
-            expect(consoleSpy).toHaveBeenCalled();
-        });
-        consoleSpy.mockRestore();
-    });
-
-    it("skips fetch if id is 'new'", () => {
-        renderHook(() => useFetchState("initial", "/api/test", "fake-jwt", null, vi.fn(), "new"));
-        expect(fetchers.get).not.toHaveBeenCalled();
     });
 
     it("ignores update if component is unmounted during fetch", async () => {

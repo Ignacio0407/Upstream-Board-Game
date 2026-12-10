@@ -6,7 +6,7 @@ interface ConfirmModalProps {visible: boolean, setVisible: (visible: boolean) =>
 export default function ConfirmModal({ visible, setVisible, onConfirm, title = "Move salmons",
     message = "Continue and move salmons or undo moves?", confirmText = "Confirm", cancelText = "Cancel" }: Readonly<ConfirmModalProps>) {
     
-        const toggle = () => setVisible(!visible);
+    const toggle = () => setVisible(!visible);
 
     const closeBtn = (
         <button className="close" onClick={toggle} type="button"> &times; </button>

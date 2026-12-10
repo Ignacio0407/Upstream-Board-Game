@@ -10,8 +10,6 @@ import { deleteEntity} from "./fetchers.ts"
  * @param {string} id - The unique identifier of the item to be deleted.
  * @param {[Array, function]} state - An array containing the current state and the state setter function.
  * @param {[Array, function]} alerts - An array containing the current list of alerts and the state setter function for alerts.
- * @param {function} setMessage - A function to set the message for the modal in case of an error or success.
- * @param {function} setVisible - A function to control the visibility of the modal.
  * @param {object} [options={}] - Optional parameters:
  *   - `date` {Date}: If provided, only items created before this date will be deleted from the state.
  *   - `filtered` {Array}: An optional filtered list that needs to be updated in addition to the main state.
@@ -23,7 +21,6 @@ import { deleteEntity} from "./fetchers.ts"
 export default function deleteFromList(url: string, id: number,
   [state, setState]: [any[], React.Dispatch<React.SetStateAction<any[]>>],
   [alerts, setAlerts]: [Alert[], React.Dispatch<React.SetStateAction<Alert[]>>],
-  setMessage?: ((message: string) => void), setVisible?: ((visible: boolean) => void),
   options: {
     date?: string | number | Date;
     filtered?: any[];
@@ -53,7 +50,7 @@ export default function deleteFromList(url: string, id: number,
         if (text !== '') {
           try {
             const json = JSON.parse(text);
-            getDeleteAlertsOrModal(json, id, alerts, setAlerts, setMessage, setVisible);
+            getDeleteAlertsOrModal(json, id, alerts, setAlerts);
           } catch (e) {
             console.error('Failed to parse response:', e);
           }

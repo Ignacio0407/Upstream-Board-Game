@@ -28,7 +28,7 @@ export default async function endGame ({ match, players, user, jwt, spectatorIds
 
     match.playersNumber = playersNumber;
 
-    if (playersNumber === 0) {
+    if (match.playersNumber === 0) {
         match.state = State.FINALIZED;
     } else {
         match.state = State.WAITING;
