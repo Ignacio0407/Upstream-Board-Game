@@ -14,10 +14,8 @@ export default function ColorPickerModal({ onColorSelect, takenColors }: Readonl
     const colors = ['#FFFF00', '#FF0000', '#008F39', '#572364', '#FFFFFF'];
 
     const handleColorClick = (color: string) => {
-        if (!takenColors.includes(color)) {
+        if (!takenColors.includes(color))
             setSelectedColor(color);
-        }
-        setSelectedColor(color);
     };
 
     const handleAccept = () => {
