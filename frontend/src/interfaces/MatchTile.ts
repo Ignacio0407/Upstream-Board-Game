@@ -15,3 +15,9 @@ export default interface MatchTile {
 }
 
 export const emptyTile: MatchTile = { id: 0, capacity: 0, orientation: 0, salmonsNumber: 0, coordinate: { x: 0, y: 0 }, tile: { id: 0, image:'', type: TileType.WATER }, matchId: 0 };
+
+export const killEagle = (tile: MatchTile) => {
+    if (tile.tile?.type !== 'EAGLE') return;
+    tile.tile = { ...tile.tile, type: 'WATER' as any };
+    if (tile.tile.image) tile.tile.image = tile.tile.image.replace('eagle', 'water');
+};

@@ -3,17 +3,18 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import tokenService from '../services/token.service.ts'
 import useFetchState from "../util/useFetchState.ts";
 import '../static/css/game/game.css'
-import { GridCell, handleTileClick, handleSalmonClick, handleRotateTile, getRotationStyle, generatePlayerList, calculateSalmonPosition, renderPlayerList, buildGridFromSnapshot, updateGridWithTile, PendingMove, GRID_WIDTH, GRID_HEIGHT, confirmMovementBatch, handleUpdateTilePosition, handleNoMoves, HistoryState, buildPendingMove, buildUpdatedSalmon, getExitCoords, indexToCoords, isActiveSalmonOf, replaceSalmon, setPlayerEnergy, toNumberOr, updateMatchTile } from './matchUtil.tsx';
+import { GridCell, handleTileClick, handleSalmonClick, handleRotateTile, getRotationStyle, generatePlayerList, calculateSalmonPosition, renderPlayerList, buildGridFromSnapshot, updateGridWithTile, PendingMove, GRID_WIDTH, GRID_HEIGHT, confirmMovementBatch, handleUpdateTilePosition, handleNoMoves, HistoryState, buildPendingMove, buildUpdatedSalmon, indexToCoords, isActiveSalmonOf, setPlayerEnergy, updateMatchTile } from './matchUtil.tsx';
 import { ColorToRgb } from '../lobby/ColorParser.ts';
 import Chat from '../components/chat/Chat.tsx'
 import Match, { emptyMatch } from '../interfaces/Match.ts';
 import MatchTile, {emptyTile} from '../interfaces/MatchTile.ts';
-import SalmonMatch from '../interfaces/SalmonMatch.ts';
+import SalmonMatch, {replaceSalmon, getExitCoords} from '../interfaces/SalmonMatch.ts';
 import Player from '../interfaces/Player.ts';
 import WebSocketManager from '../components/webSocketManager/webSocketManager.ts';
 import { TileType } from '../interfaces/Tile.ts';
 import { Phase } from '../interfaces/Phase.ts';
 import { State } from '../interfaces/State.ts';
+import {toNumberOr} from '../interfaces/Coordinate.ts'
 import { calculateValidMoves, ValidMove } from './calculateValidMoves.ts';
 import ConfirmModal from '../util/ConfirmModal.tsx';
 
