@@ -31,18 +31,19 @@ describe("useFetchState Hook", () => {
         expect(fetchers.get).toHaveBeenCalledWith("/api/test", "fake-jwt");
     });
 
-    it("handles json.message by showing alert if setMessage is not provided", async () => {
+    it("stores the JSON response directly in state", async () => {
         const mockResponse = { message: "Server Message" };
         vi.mocked(fetchers.get).mockResolvedValue({
             ok: true,
             json: async () => mockResponse,
         } as Response);
 
-        renderHook(() => useFetchState(null, "/api/test", "fake-jwt"));
+        const { result } = renderHook(() => useFetchState(null, "/api/test", "fake-jwt"));
 
         await waitFor(() => {
-            expect(window.alert).toHaveBeenCalledWith("Server Message");
+            expect(result.current[0]).toEqual(mockResponse);
         });
+        expect(window.alert).not.toHaveBeenCalled();
     });
 
     it("handles fetch failure without setMessage or setVisible callbacks", async () => {

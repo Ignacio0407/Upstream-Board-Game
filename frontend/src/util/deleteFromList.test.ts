@@ -11,8 +11,6 @@ vi.mock('./getDeleteAlertsOrModal');
 describe('deleteFromList', () => {
     const setState = vi.fn();
     const setAlerts = vi.fn();
-    const setMessage = vi.fn();
-    const setVisible = vi.fn();
     const state = [{ id: 1 }, { id: 2 }];
     const alerts: any[] = [];
 
@@ -49,7 +47,7 @@ describe('deleteFromList', () => {
         const setFiltered = vi.fn();
         const filtered = [{ id: 1 }];
 
-        deleteFromList('/url', 1, [state, setState], [alerts, setAlerts], undefined, undefined, { filtered, setFiltered });
+        deleteFromList('/url', 1, [state, setState], [alerts, setAlerts], { filtered, setFiltered });
 
         await vi.waitFor(() => {
             expect(setFiltered).toHaveBeenCalled();
@@ -60,7 +58,7 @@ describe('deleteFromList', () => {
         vi.mocked(globalThis.confirm).mockReturnValue(true);
         vi.mocked(fetchers.deleteEntity).mockResolvedValue({ status: 200, text: async () => '{"msg": "deleted"}' } as any);
 
-        deleteFromList('/url', 1, [state, setState], [alerts, setAlerts], setMessage, setVisible);
+        deleteFromList('/url', 1, [state, setState], [alerts, setAlerts]);
 
         await vi.waitFor(() => {
             expect(getDeleteAlertsOrModal).toHaveBeenCalled();
@@ -76,7 +74,7 @@ describe('deleteFromList', () => {
             { id: 3, creationDate: 200 }
         ];
 
-        deleteFromList('/url', 1, [stateWithDates, setState], [alerts, setAlerts], undefined, undefined, { date: 150 });
+        deleteFromList('/url', 1, [stateWithDates, setState], [alerts, setAlerts], { date: 150 });
 
         await vi.waitFor(() => {
             expect(setState).toHaveBeenCalled();

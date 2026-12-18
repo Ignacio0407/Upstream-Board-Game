@@ -4,23 +4,17 @@ import React from 'react';
 
 describe('getDeleteAlertsOrModal', () => {
     
-    it('calls setMessage and setVisible if json has statusCode', () => {
-        const setMessage = vi.fn();
-        const setVisible = vi.fn();
+    it('adds a dismissible alert even if json has statusCode', () => {
+        const setAlerts = vi.fn();
         const json = { statusCode: 400, message: 'Conflict' };
-        
-        getDeleteAlertsOrModal(json, 1, [], vi.fn(), setMessage, setVisible);
-        
-        expect(setMessage).toHaveBeenCalledWith('Conflict');
-        expect(setVisible).toHaveBeenCalledWith(true);
-    });
+        const initialAlerts: any[] = [];
 
-    it('does not throw if setMessage and setVisible are undefined and json has statusCode', () => {
-        const json = { statusCode: 400, message: 'Conflict' };
-        
-        expect(() => {
-            getDeleteAlertsOrModal(json, 1, [], vi.fn(), undefined, undefined);
-        }).not.toThrow();
+        getDeleteAlertsOrModal(json, 1, initialAlerts, setAlerts);
+
+        const newAlertsArray = setAlerts.mock.calls[0][0];
+        expect(newAlertsArray).toHaveLength(1);
+        expect(newAlertsArray[0].id).toBe('alert-1');
+        expect(newAlertsArray[0].alert.props.children).toBe('Conflict');
     });
 
     it('adds an alert if json has no statusCode and allows dismissing it', () => {
@@ -29,7 +23,7 @@ describe('getDeleteAlertsOrModal', () => {
         
         const initialAlerts = [{ id: 'alert-old', alert: React.createElement('div') }];
         
-        getDeleteAlertsOrModal(json as any, 1, initialAlerts, setAlerts, undefined, undefined);
+        getDeleteAlertsOrModal(json as any, 1, initialAlerts, setAlerts);
         
         expect(setAlerts).toHaveBeenCalledTimes(1);
 
