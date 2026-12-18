@@ -26,6 +26,7 @@ export default function Game() {
     const [match, setMatch] = useFetchState<Match>(emptyMatch, matchId ? `/api/v1/matches/${matchId}` : null, jwt);
     const user = tokenService.getUser();
     const [players, setPlayers] = useFetchState<Player[]>([],`/api/v1/players/match/${matchId}`,jwt);
+    const myPlayer = players.find(p => p.userId === user.id) ?? null;
     const [matchTiles, setMatchTiles] = useFetchState<MatchTile[]>([], `/api/v1/matchTiles/match/${matchId}`, jwt);
     const [matchTilesNoCoordinate, setMatchTilesNoCoordinate] = useState<MatchTile[]>([]);
     const [salmons, setSalmons] = useFetchState<SalmonMatch[]>([], `/api/v1/salmonMatches/match/${matchId}`, jwt);
@@ -35,7 +36,6 @@ export default function Game() {
     const [grid, setGrid] = useState<GridCell[]>(Array.from({ length: 18 }, () => ({tile: emptyTile, salmons: []})));
     const [gridSea, setGridSea] = useState<SalmonMatch[][]>(Array.from({ length: 4 }, () => []));
     const [gridSpawn, setGridSpawn] = useState<SalmonMatch[][]>(Array.from({ length: 5 }, () => []));
-    const [myPlayer, setMyPlayer] = useState<Player | null>(null);
     let playerList: JSX.Element[] = [];
     if (match.actualPlayerId) playerList = generatePlayerList(players, match.actualPlayerId);
     const location = useLocation();
@@ -79,11 +79,6 @@ export default function Game() {
         }
     }, [match, players, matchTiles, salmons]);
 
-    useEffect(() => {
-        const me = players.find(p => p.userId === user.id);
-        if (me) setMyPlayer(me);
-    }, [players, match, salmons, matchTiles]);
-
     // --- Handlers for local movement ---
     const onSalmonClickWrapper = (salmon: SalmonMatch) => {
         // Allow changing salmon in any moment
@@ -108,11 +103,10 @@ export default function Game() {
         else setValidMoves([]);
     }
 
-    function applyMoveChanges(setPendingMoves: Dispatch<SetStateAction<PendingMove[]>>, updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, x: number, y: number, move: ValidMove, selectedSalmon: SalmonMatch, match: Match, setSelectedSalmon: Dispatch<SetStateAction<SalmonMatch | null>>, mysalmons: SalmonMatch[], setMyPlayer: Dispatch<SetStateAction<Player | null>>, myPlayer: Player, setPlayers: Dispatch<SetStateAction<Player[]>>) {
+    function applyMoveChanges(setPendingMoves: Dispatch<SetStateAction<PendingMove[]>>, updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, x: number, y: number, move: ValidMove, selectedSalmon: SalmonMatch, match: Match, setSelectedSalmon: Dispatch<SetStateAction<SalmonMatch | null>>, mysalmons: SalmonMatch[], myPlayer: Player, setPlayers: Dispatch<SetStateAction<Player[]>>) {
         setPendingMoves(prev => [...prev, buildPendingMove(updatedSalmon.id, x, y, move, selectedSalmon, match.round)]);
         setSelectedSalmon(updatedSalmon);
         if (mysalmons.length === 0) {
-            setMyPlayer({ ...myPlayer, energy: 0 });
             setPlayers(prev => setPlayerEnergy(prev, myPlayer.id, 0));
         }
     }
@@ -138,7 +132,6 @@ export default function Game() {
         setHistory(prev => [...prev, structuredClone({ salmons, matchTiles, energy: myPlayer.energy })]);
         // 1. Discount energy
         const newEnergy = myPlayer.energy - move.energyUsed;
-        setMyPlayer({ ...myPlayer, energy: newEnergy });
         setPlayers(prev => setPlayerEnergy(prev, myPlayer.id, newEnergy));
         // 2. Calculate salmon losses
         const updatedSalmon = buildUpdatedSalmon(selectedSalmon, move, x, y);
@@ -148,8 +141,8 @@ export default function Game() {
         setSalmons(updatedSalmonsList);
         setMatchTiles(nextMatchTiles);
         setGrid(nextGrid);
-        // 6. Add to history and update selected salmon and myplayer
-        applyMoveChanges(setPendingMoves, updatedSalmon, x, y, move, selectedSalmon, match, setSelectedSalmon, mysalmons, setMyPlayer, myPlayer, setPlayers);
+        // 6. Add to history and update the selected salmon and player energy
+        applyMoveChanges(setPendingMoves, updatedSalmon, x, y, move, selectedSalmon, match, setSelectedSalmon, mysalmons, myPlayer, setPlayers);
         // 7. Recalculate next moves with the NEW DATA
         newMoves(updatedSalmon, nextGrid, newEnergy);
     };
@@ -169,7 +162,6 @@ export default function Game() {
                 
                 setGrid(buildGridFromSnapshot(backup.matchTiles, backup.salmons.filter((s:SalmonMatch) => s.salmonsNumber > 0)));
                 
-                setMyPlayer(prev => prev ? { ...prev, energy: backup.energy } : null);
                 setPlayers(prev => prev.map(p => p.id === myPlayer!.id ? { ...p, energy: backup.energy } : p));
             },
             clearPath: () => {
@@ -188,7 +180,6 @@ export default function Game() {
             setSalmons(lastState.salmons.filter(s => s.salmonsNumber > 0));
             setMatchTiles(lastState.matchTiles);
             setPlayers(playersList => playersList.map(p => p.id === myPlayer!.id ? { ...p, energy: lastState.energy } : p));
-            setMyPlayer(p => p ? { ...p, energy: lastState.energy } : null);
             // Rebuild the grid from the last state
             setGrid(buildGridFromSnapshot(lastState.matchTiles, lastState.salmons.filter(s => s.salmonsNumber > 0)));
             // Clean lists
@@ -206,7 +197,6 @@ export default function Game() {
         setSalmons(firstState.salmons.filter(s => s.salmonsNumber > 0));
         setMatchTiles(firstState.matchTiles);
         setPlayers(prev => prev.map(p => p.id === myPlayer!.id ? { ...p, energy: firstState.energy } : p));
-        setMyPlayer(prev => prev ? { ...prev, energy: firstState.energy } : null);
         setGrid(buildGridFromSnapshot(firstState.matchTiles, firstState.salmons.filter(s => s.salmonsNumber > 0)));
         setHistory([]);
         setPendingMoves([]);
@@ -243,7 +233,6 @@ export default function Game() {
 
         wsManager.addSubscription(`players/${matchId}`, (updatedPlayers:Player[]) => {
             setPlayers(updatedPlayers);
-            setMyPlayer(updatedPlayers.find(p => p.userId === user.id) || null);
         });
 
         wsManager.addSubscription<TilesAndSalmons>(`tilesAndSalmons/${matchId}`, ({ matchTiles: updatedTiles, salmonMatches: updatedSalmons }) => {
