@@ -1,20 +1,21 @@
-import { useState, useEffect, JSX, useRef } from 'react';
+import { useState, useEffect, JSX, useRef, Dispatch, SetStateAction } from 'react';
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import tokenService from '../services/token.service.ts'
 import useFetchState from "../util/useFetchState.ts";
 import '../static/css/game/game.css'
-import { GridCell, handleTileClick, handleSalmonClick, handleRotateTile, getRotationStyle, generatePlayerList, calculateSalmonPosition, renderPlayerList, buildGridFromSnapshot, updateGridWithTile, PendingMove, GRID_WIDTH, GRID_HEIGHT, confirmMovementBatch, handleUpdateTilePosition, handleNoMoves, HistoryState, buildPendingMove, buildUpdatedSalmon, indexToCoords, isActiveSalmonOf, setPlayerEnergy, updateMatchTile } from './matchUtil.tsx';
+import { GridCell, handleTileClick, handleSalmonClick, handleRotateTile, getRotationStyle, buildGridFromSnapshot, updateGridWithTile, PendingMove, GRID_WIDTH, GRID_HEIGHT, confirmMovementBatch, handleUpdateTilePosition, handleNoMoves, HistoryState, buildPendingMove, buildUpdatedSalmon, indexToCoords, isActiveSalmonOf, setPlayerEnergy, updateMatchTile } from './matchUtil.ts';
+import { generatePlayerList, calculateSalmonPosition, renderPlayerList } from './matchUtilRender.tsx';
 import { ColorToRgb } from '../lobby/ColorParser.ts';
 import Chat from '../components/chat/Chat.tsx'
 import Match, { emptyMatch } from '../interfaces/Match.ts';
 import MatchTile, {emptyTile} from '../interfaces/MatchTile.ts';
-import SalmonMatch, {replaceSalmon, getExitCoords} from '../interfaces/SalmonMatch.ts';
+import SalmonMatch, {replaceSalmon, getExitCoord} from '../interfaces/SalmonMatch.ts';
 import Player from '../interfaces/Player.ts';
 import WebSocketManager from '../components/webSocketManager/webSocketManager.ts';
 import { TileType } from '../interfaces/Tile.ts';
 import { Phase } from '../interfaces/Phase.ts';
 import { State } from '../interfaces/State.ts';
-import {toNumberOr} from '../interfaces/Coordinate.ts'
+import Coordinate, {toNumberOr} from '../interfaces/Coordinate.ts'
 import { calculateValidMoves, ValidMove } from './calculateValidMoves.ts';
 import ConfirmModal from '../util/ConfirmModal.tsx';
 
@@ -31,9 +32,9 @@ export default function Game() {
     const [allDataLoaded, setAllDataLoaded] = useState(false);
     const [selectedTile, setSelectedTile] = useState<MatchTile | null>(null);
     const [selectedSalmon, setSelectedSalmon] = useState<SalmonMatch | null>(null);
-    const [grid, setGrid] = useState<GridCell[]>(new Array(18).fill(null).reverse().map(() => ({ tile: emptyTile, salmons: [] })));
-    const [gridSea, setGridSea] = useState<SalmonMatch[][]>(new Array(4).fill(null).map(() => []));
-    const [gridSpawn, setGridSpawn] = useState<SalmonMatch[][]>(new Array(5).fill(null).map(() => []));
+    const [grid, setGrid] = useState<GridCell[]>(Array.from({ length: 18 }, () => ({tile: emptyTile, salmons: []})));
+    const [gridSea, setGridSea] = useState<SalmonMatch[][]>(Array.from({ length: 4 }, () => []));
+    const [gridSpawn, setGridSpawn] = useState<SalmonMatch[][]>(Array.from({ length: 5 }, () => []));
     const [myPlayer, setMyPlayer] = useState<Player | null>(null);
     let playerList: JSX.Element[] = [];
     if (match.actualPlayerId) playerList = generatePlayerList(players, match.actualPlayerId);
@@ -46,6 +47,7 @@ export default function Game() {
     const [history, setHistory] = useState<HistoryState[]>([]);
     const [visible, setVisible] = useState(false);
     const [confirmBatchIsSubmitting, setConfirmBatchIsSubmitting] = useState(false); //Remove race condition when confirming batch, to avoid double click and send twice the same batch.
+    const confirmingRef = useRef(false);
     const wsManagerRef = useRef<WebSocketManager | null>(null);
 
     // Cada vez que cambian los salmones o los matchTiles pueden cambiar los jugadores, y mejor devolverlos siempre ordenados.
@@ -55,17 +57,21 @@ export default function Game() {
         if (!allDataLoaded) return;
         setMatchTilesNoCoordinate(matchTiles.filter(t => !t.coordinate));
         setGrid(buildGridFromSnapshot(matchTiles.filter(t => t.coordinate !== null), salmons.filter(s => s.salmonsNumber > 0)));
+        reloadSpawnGrid(match, salmons, setGridSpawn);
+    }, [allDataLoaded]);
+
+    function reloadSpawnGrid(match: Match, salmons: SalmonMatch[], setGridSpawn: Dispatch<SetStateAction<SalmonMatch[][]>>) {
         if (match.round >= 6) {
-            const newGridDesove: SalmonMatch[][] = new Array(5).fill(null).map(() => []);
+            const newGridDesove: SalmonMatch[][] = Array.from({ length: 5 }, () => []);
             let spawnIndex: number | null = null;
             salmons.forEach(s => {
-            if (s.coordinate) spawnIndex = s.coordinate.y - 21;
-            if (spawnIndex !== null && spawnIndex >= 0 && spawnIndex <= newGridDesove.length)
-                newGridDesove[spawnIndex].push(s);
+                if (s.coordinate) spawnIndex = s.coordinate.y - 21;
+                if (spawnIndex !== null && spawnIndex >= 0 && spawnIndex <= newGridDesove.length)
+                    newGridDesove[spawnIndex].push(s);
             });
             setGridSpawn(newGridDesove);
         }
-    }, [allDataLoaded]);
+    }
 
     useEffect(() => {
         if (match.id !== 0 && players.length > 0 && matchTiles.length > 0 && salmons.length > 0) {
@@ -92,6 +98,37 @@ export default function Game() {
         else setValidMoves([]);
     };
 
+    function newMoves(updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, nextGrid: GridCell[], newEnergy: number) {
+        if (updatedSalmon.salmonsNumber > 0) {
+            const nextMoves = calculateValidMoves(updatedSalmon, nextGrid, newEnergy, match.playersNumber);
+            setValidMoves(nextMoves);
+            if (nextMoves.length === 0 && myPlayer && myPlayer.id === match.actualPlayerId)
+                handleNoMoves(myPlayer, match, jwt, history, visible, setVisible, handleConfirmBatch);
+        }
+        else setValidMoves([]);
+    }
+
+    function applyMoveChanges(setPendingMoves: Dispatch<SetStateAction<PendingMove[]>>, updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, x: number, y: number, move: ValidMove, selectedSalmon: SalmonMatch, match: Match, setSelectedSalmon: Dispatch<SetStateAction<SalmonMatch | null>>, mysalmons: SalmonMatch[], setMyPlayer: Dispatch<SetStateAction<Player | null>>, myPlayer: Player, setPlayers: Dispatch<SetStateAction<Player[]>>) {
+        setPendingMoves(prev => [...prev, buildPendingMove(updatedSalmon.id, x, y, move, selectedSalmon, match.round)]);
+        setSelectedSalmon(updatedSalmon);
+        if (mysalmons.length === 0) {
+            setMyPlayer({ ...myPlayer, energy: 0 });
+            setPlayers(prev => setPlayerEnergy(prev, myPlayer.id, 0));
+        }
+    }
+
+    function createListsAndUpdateGrid(salmons: SalmonMatch[], updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, myPlayer: Player, visible: boolean, setVisible: Dispatch<SetStateAction<boolean>>, handleConfirmBatch: () => void, move: ValidMove, x: number, y: number, selectedSalmon: SalmonMatch, matchTiles: MatchTile[]) {
+        const updatedSalmonsList = replaceSalmon(salmons, updatedSalmon);
+        const mysalmons = updatedSalmonsList.filter(s => isActiveSalmonOf(s, myPlayer?.id));
+        if (mysalmons.length === 0)
+            ConfirmModal({ visible: visible, setVisible: setVisible, onConfirm: handleConfirmBatch, title: "Death", message: "You are going to lose, check any possible moves, if there are none, please confirm", confirmText: "Confirm", cancelText: "Cancel" });
+        const finalCoordinate: Coordinate = { x: toNumberOr(move.x, x), y: toNumberOr(move.y, y) };
+        const exitCoord = getExitCoord(selectedSalmon);
+        const nextMatchTiles = matchTiles.map(t => updateMatchTile(t, finalCoordinate, exitCoord, move));
+        const nextGrid = buildGridFromSnapshot(nextMatchTiles, updatedSalmonsList);
+        return { updatedSalmonsList, nextMatchTiles, nextGrid, mysalmons };
+    }
+
     const onGridClickWrapper = (index: number) => {
         if (!selectedSalmon || !myPlayer) return;
         const { x, y } = indexToCoords(index);
@@ -106,50 +143,31 @@ export default function Game() {
         // 2. Calculate salmon losses
         const updatedSalmon = buildUpdatedSalmon(selectedSalmon, move, x, y);
         // 3. Create new lists and update grid
-        const updatedSalmonsList = replaceSalmon(salmons, updatedSalmon);
-        const mysalmons = updatedSalmonsList.filter(s => isActiveSalmonOf(s, myPlayer?.id));
-        if (mysalmons.length === 0)
-            ConfirmModal({ visible: visible, setVisible: setVisible, onConfirm: handleConfirmBatch, title: "Death", message: "You are going to lose, check any possible moves, if there are none, please confirm", confirmText: "Confirm", cancelText: "Cancel" });
-        const finalX = toNumberOr(move.x, x);
-        const finalY = toNumberOr(move.y, y);
-        const { exitX, exitY } = getExitCoords(selectedSalmon);
-        const nextMatchTiles = matchTiles.map(t => updateMatchTile(t, finalX, finalY, exitX, exitY, move));
-        const nextGrid = buildGridFromSnapshot(nextMatchTiles, updatedSalmonsList);
+        const { updatedSalmonsList, nextMatchTiles, nextGrid, mysalmons } = createListsAndUpdateGrid(salmons, updatedSalmon, myPlayer, visible, setVisible, handleConfirmBatch, move, x, y, selectedSalmon, matchTiles);
         // 5. Save React states
         setSalmons(updatedSalmonsList);
         setMatchTiles(nextMatchTiles);
         setGrid(nextGrid);
-        // 6. Add to history
-        setPendingMoves(prev => [...prev, buildPendingMove(updatedSalmon.id, x, y, move, selectedSalmon, match.round)]);
-        setSelectedSalmon(updatedSalmon);
-        if (mysalmons.length === 0) {
-            setMyPlayer({ ...myPlayer, energy: 0 });
-            setPlayers(prev => setPlayerEnergy(prev, myPlayer.id, 0));
-        }
+        // 6. Add to history and update selected salmon and myplayer
+        applyMoveChanges(setPendingMoves, updatedSalmon, x, y, move, selectedSalmon, match, setSelectedSalmon, mysalmons, setMyPlayer, myPlayer, setPlayers);
         // 7. Recalculate next moves with the NEW DATA
-        if (updatedSalmon.salmonsNumber > 0) {
-            const nextMoves = calculateValidMoves(updatedSalmon, nextGrid, newEnergy, match.playersNumber);
-            setValidMoves(nextMoves);
-            if (nextMoves.length === 0)
-                handleNoMoves(myPlayer, match, jwt, history, visible, setVisible, handleConfirmBatch);
-        }
-        else setValidMoves([]);
+        newMoves(updatedSalmon, nextGrid, newEnergy);
     };
 
     // --- Handlers to confirm/undo batch ---
-    const handleConfirmBatch = () => {
-        if (pendingMoves.length === 0) return;
+    const handleConfirmBatch = async () => {
+        if (confirmingRef.current || pendingMoves.length === 0) return;
+        confirmingRef.current = true;
         // Reset visual selections
         setConfirmBatchIsSubmitting(true);
         setValidMoves([]);
         setSelectedSalmon(null);
-        void confirmMovementBatch({pendingMoves, jwt, match, myPlayerId: myPlayer!.id, initialState: history[0], setConfirmBatchIsSubmitting,
+        void confirmMovementBatch({pendingMoves, jwt, match, myPlayerId: myPlayer!.id, initialState: history[0],
             restoreSnapshot: (backup: any) => {
                 setMatchTiles(backup.matchTiles);
                 setSalmons(backup.salmons.filter((s:SalmonMatch) => s.salmonsNumber > 0));
                 
                 setGrid(buildGridFromSnapshot(backup.matchTiles, backup.salmons.filter((s:SalmonMatch) => s.salmonsNumber > 0)));
-                // setGrid(backup.grid);
                 
                 setMyPlayer(prev => prev ? { ...prev, energy: backup.energy } : null);
                 setPlayers(prev => prev.map(p => p.id === myPlayer!.id ? { ...p, energy: backup.energy } : p));
@@ -279,7 +297,7 @@ export default function Game() {
     useEffect(() => {
         if (match.round < 2) {
             const salmonsPerPlayer = 4;
-            const newGridSea:SalmonMatch[][] = new Array(salmonsPerPlayer).fill(null).map(() => []);
+            const newGridSea:SalmonMatch[][] = Array.from({ length: salmonsPerPlayer }, () => []);
             players.forEach((p) => {
                 const pSalmons = salmons.filter(s => s.playerId === p.id);
                 if(pSalmons.length > 0) {
@@ -495,4 +513,5 @@ export default function Game() {
         {myPlayer && <Chat match={match} players={players} currentPlayer={myPlayer} />}
     </div>
     )
+
 }

@@ -17,4 +17,4 @@ export const getSalmonImage = (image: string, salmonsNumber: number) => salmonsN
 
 export const replaceSalmon = (salmons: SalmonMatch[], updatedSalmon: SalmonMatch) => salmons.map(s => s.id === updatedSalmon.id ? updatedSalmon : s).filter(s => s.salmonsNumber > 0);
 
-export const getExitCoords = (salmon: SalmonMatch) => ({ exitX: salmon.coordinate ? Number(salmon.coordinate.x) : null, exitY: salmon.coordinate ? Number(salmon.coordinate.y) : null });
+export const getExitCoord = (salmon: SalmonMatch): Coordinate => salmon.coordinate ? { x: Number(salmon.coordinate.x), y: Number(salmon.coordinate.y) } : { x: 0, y: 0 };

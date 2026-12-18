@@ -27,7 +27,7 @@ const makeTile = (opts: {
 const emptyCellTile = { coordinate: null, orientation: 0, capacity: 0, salmonsNumber: 0, tile: null };
 
 const makeGrid = (tiles: ReturnType<typeof makeTile>[]): GridCell[] => {
-    const grid: GridCell[] = new Array(18).fill(null).map(() => ({ tile: emptyCellTile as any, salmons: [] }));
+    const grid: GridCell[] = Array.from({ length: 18 }, () => ({ tile: emptyCellTile as any, salmons: [] }));
     tiles.forEach(t => {
         grid[coordToIndex(t.coordinate.x, t.coordinate.y)] = { tile: t as any, salmons: [] };
     });

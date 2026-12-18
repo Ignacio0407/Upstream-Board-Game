@@ -16,11 +16,6 @@ export const GRID_HEIGHT = 6;
 export const coordToIndex = (x: number, y: number) => { return (GRID_HEIGHT - 1 - y) * GRID_WIDTH + x; };
 export type GridCell = {tile: MatchTile, salmons: SalmonMatch[]};
 
-export function isFull (tile: MatchTile) {
-    if (tile.capacity === 0) return false;
-    return tile.salmonsNumber >= tile.capacity;
-}
-
 export const handleTileClick = (tile:MatchTile, myPlayer:Player, match:Match, setSelectedTile: (tile: MatchTile | null) => void, setSelectedSalmon: (salmon: SalmonMatch | null) => void) => {
     if (myPlayer.id === match.actualPlayerId && match.phase === Phase.TILES) {
         setSelectedTile(tile);
@@ -117,73 +112,32 @@ export const getRotationStyle = (tile:MatchTile) => {
     };
 };
 
-export const generatePlayerList = (players:Player[], actualPlayerId:number) => {
-    return players.map((p) => (
-        <tr key={p.id} className={`table-row ${p.id === actualPlayerId ? 'table-row-active' : ''}`}>
-            <td className="table-cell player-cell-name">{p.name}</td>
-            <td className="table-cell player-cell-color" style={{ textAlign: 'center', verticalAlign: 'middle' }}>
-                <div className="player-color-circle" style={{ backgroundColor: `${ColorToRgb(p.color)}` }}></div>
-            </td>   
-            <td className="table-cell player-cell-points">{p.points}</td>
-            <td className="table-cell player-cell-alive">
-                {p.alive 
-                    ? <i className="fa fa-check-circle" style={{ color: 'green' }}></i> 
-                    : <i className="fa fa-times-circle" style={{ color: 'red' }}></i>}
-            </td>
-            <td className="table-cell player-cell-energy">
-                {p.energy > 0 
-                    ? Array.from({ length: p.energy }).map((_, i) => (
-                        <i key={`energy-${p.id}-${i}`} className="fa fa-bolt" style={{ color: '#FFD700', marginRight: '4px' }}></i>
-                    )) 
-                    : <i className="fa fa-tired" style={{ color: '#FF8888' }}></i>}
-            </td>
-        </tr>
-    ));
-};
-
-export const renderPlayerList = (playerList:JSX.Element[]) => {
-    return <table className="users-table">
-                <thead>
-                    <tr>
-                        <th className="table-header">Name</th>
-                        <th className="table-header">Color</th>
-                        <th className="table-header">Points</th>
-                        <th className="table-header">Alive</th>
-                        <th className="table-header">Energy</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {playerList}
-                </tbody>
-            </table>
+function getValidIndex(coordinate: Coordinate | null): number | null {
+    if (!coordinate) return null;
+    const { x, y } = coordinate;
+    if (y < 0 || y >= GRID_HEIGHT || x < 0 || x >= GRID_WIDTH) return null;
+    return coordToIndex(x, y);
 }
 
 export function buildGridFromSnapshot(tiles: MatchTile[], salmons: SalmonMatch[]): GridCell[] {
-    const grid: GridCell[] = new Array(18).fill(null).map(() => ({
-        tile: emptyTile,
-        salmons: [],
-    }));
+    const grid: GridCell[] = Array.from({ length: 18 }, () => ({tile: emptyTile, salmons: []}));
     tiles.forEach(tile => {
-        if (!tile.coordinate) return;
-        const { x, y } = tile.coordinate;
-        if (y < 0 || y >= GRID_HEIGHT) return;
-        const index = coordToIndex(x, y);
+        const index = getValidIndex(tile.coordinate);
+        if (index === null) return;
         grid[index].tile = tile;
     });
     salmons.forEach(salmon => {
-        if (!salmon.coordinate) return;
-        const { x, y } = salmon.coordinate;
-        if (y < 0 || y >= GRID_HEIGHT) return;
-        const index = coordToIndex(x, y);
+        const index = getValidIndex(salmon.coordinate);
+        if (index === null) return;
         grid[index].salmons.push(salmon);
     });
     return grid;
 }
 
 export const updateGridWithTile = (prevGrid: GridCell[], updatedTile: MatchTile): GridCell[] => {
-  const { x, y } = updatedTile.coordinate;
-  const index = coordToIndex(x, y);
+  const index = getValidIndex(updatedTile.coordinate);
   const newGrid = [...prevGrid];
+  if (index === null) return newGrid;
   newGrid[index] = {
     ...newGrid[index],
     tile: updatedTile,
@@ -194,23 +148,31 @@ export const updateGridWithTile = (prevGrid: GridCell[], updatedTile: MatchTile)
 export interface HistoryState { salmons: SalmonMatch[], matchTiles: MatchTile[], energy: number };
 export type PendingMove = { salmonId: number, x: number, y: number, enterSpawn?: boolean };
 export interface ConfirmMovementBatchConfig {pendingMoves: PendingMove[]; jwt: string; match: Match;
-    myPlayerId: number; initialState: HistoryState; setConfirmBatchIsSubmitting: (isSubmitting: boolean) => void;
-    restoreSnapshot: (state: HistoryState) => void; clearPath: () => void;
+    myPlayerId: number; initialState: HistoryState; restoreSnapshot: (state: HistoryState) => void; clearPath: () => void;
+}
+
+async function retryChangePhase(match: Match, jwt: string, myPlayerId: number, remaining = 3): Promise<void> {
+    try {
+        await changephase(match, jwt, myPlayerId);
+    } catch (error) {
+        console.warn("Retry changephase failed:", error);
+        if (remaining <= 1) {
+            alert("Persistent network failure. Movement was saved, reload to continue.");
+            return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        await retryChangePhase(match, jwt, myPlayerId, remaining - 1);
+    }
 }
 
 export async function confirmMovementBatch(config: ConfirmMovementBatchConfig) {
-    const {
-        pendingMoves, jwt, match, myPlayerId, initialState, setConfirmBatchIsSubmitting, restoreSnapshot, clearPath
-    } = config;
+    const {pendingMoves, jwt, match, myPlayerId, initialState, restoreSnapshot, clearPath} = config;
 
     let moveBatchSuccess = false;
     try {
         const response = await patch(`/api/v1/salmonMatches/move-batch/${match.id}`, jwt, pendingMoves);
         if (!response.ok) throw new Error(await response.text());
         moveBatchSuccess = true;
-        // If all goes well, path is cleared. The WebSocket will handle confirmation for everyone.
-        clearPath();
-        setConfirmBatchIsSubmitting(false);
         await changephase(match, jwt, myPlayerId);
     } catch (error: any) {
         console.error("Error in confirmation sequence:", error);
@@ -220,24 +182,11 @@ export async function confirmMovementBatch(config: ConfirmMovementBatchConfig) {
             restoreSnapshot(initialState); 
         } 
         // CASE B: All was saved, but changePhase failed. We retry.
-        else {
-            const attemptChangePhase = async (remaining: number): Promise<void> => {
-                try {
-                    await changephase(match, jwt, myPlayerId);
-                } catch (retryError) {
-                    console.warn("Retry changephase failed:", retryError);
-                    if (remaining <= 1) {
-                        alert("Persistent network failure. Movement was saved, reload to continue.");
-                    } else {
-                        await new Promise(res => setTimeout(res, 1000));
-                        await attemptChangePhase(remaining - 1);
-                    }
-                }
-            };
-            await attemptChangePhase(3);
-        }
+        else
+            await retryChangePhase(match, jwt, myPlayerId);
+    }
+    finally {
         clearPath();
-        setConfirmBatchIsSubmitting(false);
     }
 };
 
@@ -247,76 +196,6 @@ export const handleNoMoves = (myPlayer: Player, match: Match, jwt: string, histo
         void passTurn(match, jwt, myPlayer);
     else 
         ConfirmModal({ visible: visible, setVisible: setVisible, onConfirm: handleConfirmBatch});
-};
-
-export const calculateSalmonPosition = (index: number, totalSalmons: number) => {
-  // We keep the original pixel values to act as our reference proportions
-  const refTileWidth = 250;
-  const refTileHeight = 217;
-  const refSalmonWidth = 80;
-  const refSalmonHeight = 77;
-
-  // Center of the hexagon (adjusted to center the salmon)
-  const centerX = refTileWidth / 2 - refSalmonWidth / 2;
-  const centerY = refTileHeight / 2 - refSalmonHeight / 2;
-
-  // Radius from hexagon center to salmons
-  const radius = 60;
-
-  let x: number, y: number;
-
-  if (totalSalmons === 1) {
-    x = centerX;
-    y = centerY;
-  } else {
-    let angle = 0;
-
-    switch (totalSalmons) {
-      case 2: {
-        // 2 salmons: one smoothly to the left, the other to the right, in the vertical center
-        const offset = 40; // horizontal separation
-        x = refTileWidth / 2 + (index === 0 ? -offset : +offset) - refSalmonWidth / 2;
-        y = refTileHeight / 2 - refSalmonHeight / 2;
-        break;
-      }
-
-      case 3: {
-        // Triangle: angles 0°, 120°, 240° (starting from the top)
-        angle = (index * 2 * Math.PI) / 3 - Math.PI / 2; // -PI/2 to start from the top
-        x = refTileWidth / 2 + radius * Math.cos(angle) - refSalmonWidth / 2;
-        y = refTileHeight / 2 + radius * Math.sin(angle) - refSalmonHeight / 2;
-        break;
-      }
-
-      case 4: {
-        // Square: angles 45°, 135°, 225°, 315° (rotated so it's not in a cross)
-        angle = (index * 2 * Math.PI) / 4 + Math.PI / 4; // +PI/4 to start from a corner
-        x = refTileWidth / 2 + radius * Math.cos(angle) - refSalmonWidth / 2;
-        y = refTileHeight / 2 + radius * Math.sin(angle) - refSalmonHeight / 2;
-        break;
-      }
-
-      case 5: {
-        // Pentagon: 5 points, each 72°, starting from the top
-        angle = (index * 2 * Math.PI) / 5 - Math.PI / 2; // start from the top
-        x = refTileWidth / 2 + radius * Math.cos(angle) - refSalmonWidth / 2;
-        y = refTileHeight / 2 + radius * Math.sin(angle) - refSalmonHeight / 2;
-        break;
-      }
-      default: {
-        x = centerX;
-        y = centerY;
-      }
-    }
-  }
-  // Convert absolute pixel positions to percentages based on the reference dimensions
-  const xPercent = (x / refTileWidth) * 100;
-  const yPercent = (y / refTileHeight) * 100;
-  return {
-    left: `${xPercent}%`,
-    top: `${yPercent}%`
-  };
-
 };
 
 // onGridClickWrapper Helpers
@@ -335,16 +214,16 @@ const isJumpedCell = (coordinate: Coordinate, move: ValidMove) => !!move.jumpedC
 
 const isEagleKillZone = (coordinate: Coordinate, finalX: number, finalY: number, move: ValidMove) => isSameCell(coordinate, finalX, finalY) || isJumpedCell(coordinate, move);
 
-export const updateMatchTile = (t: MatchTile, finalX: number, finalY: number, exitX: number | null, exitY: number | null, move: ValidMove) => {
+export const updateMatchTile = (t: MatchTile, finalCoordinate: Coordinate, exitCoord: Coordinate, move: ValidMove) => {
     const newT = { ...t };
     if (!newT.coordinate) return newT;
     const coordinate = newT.coordinate
     // 1. Remove salmon from exit
-    if (isSameCell(coordinate, exitX, exitY)) newT.salmonsNumber = Number(newT.salmonsNumber) - 1;
+    if (isSameCell(coordinate, exitCoord.x, exitCoord.y)) newT.salmonsNumber = Number(newT.salmonsNumber) - 1;
     // 2. Add salmon to destination
-    if (isSameCell(coordinate, finalX, finalY)) newT.salmonsNumber = Number(newT.salmonsNumber) + 1;
+    if (isSameCell(coordinate, finalCoordinate.x, finalCoordinate.y)) newT.salmonsNumber = Number(newT.salmonsNumber) + 1;
     // 3. Kill eagle if it's the destination or the jumped square
-    if (isEagleKillZone(coordinate, finalX, finalY, move)) killEagle(newT);
+    if (isEagleKillZone(coordinate, finalCoordinate.x, finalCoordinate.y, move)) killEagle(newT);
     return newT;
 };
 

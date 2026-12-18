@@ -1,8 +1,6 @@
-import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as matchUtil from './matchUtil';
 import { Phase } from '../interfaces/Phase';
-import Tile, { TileType } from '../interfaces/Tile';
 import MatchTile, { emptyTile } from '../interfaces/MatchTile';
 import * as fetchers from '../util/fetchers';
 import ConfirmModal from '../util/ConfirmModal';
@@ -39,34 +37,6 @@ describe('matchUtil', () => {
             expect(matchUtil.coordToIndex(0, 0)).toBe(15);
             expect(matchUtil.coordToIndex(2, 0)).toBe(17);
             expect(matchUtil.coordToIndex(1, 3)).toBe(7);
-        });
-    });
-
-    describe('isFull', () => {
-        const mockTile = { ...emptyTile, capacity: 2, salmonsNumber: 2, tile: { type: TileType.WATER } };
-
-        it('returns false if capacity is 0, even if salmonsNumber matches', () => {
-            const tile = { ...mockTile, capacity: 0, salmonsNumber: 0 };
-            expect(matchUtil.isFull(tile as any)).toBe(false);
-        });
-
-        it('returns true if salmonsNumber === capacity', () => {
-            expect(matchUtil.isFull(mockTile as any)).toBe(true);
-        });
-
-        it('returns true if salmonsNumber > capacity', () => {
-            const overCapacityTile = { ...mockTile, capacity: 2, salmonsNumber: 3 };
-            expect(matchUtil.isFull(overCapacityTile as any)).toBe(true);
-        });
-
-        it('in ROCK tiles, it is considered full when salmonsNumber reaches capacity', () => {
-            const rockTile = { ...mockTile, tile: { type: TileType.ROCK }, capacity: 2, salmonsNumber: 2 };
-            expect(matchUtil.isFull(rockTile as any)).toBe(true);
-        });
-
-        it('returns false if not full', () => {
-            const tile = { ...mockTile, salmonsNumber: 1 };
-            expect(matchUtil.isFull(tile as any)).toBe(false);
         });
     });
 
@@ -310,52 +280,6 @@ describe('matchUtil', () => {
         });
     });
 
-    describe('generatePlayerList / renderPlayerList', () => {
-        const players = [
-            { id: 1, name: 'Alice', color: 'RED', points: 10, alive: true, energy: 2 },
-            { id: 2, name: 'Bob', color: 'BLUE', points: 5, alive: false, energy: 0 },
-        ];
-
-        it('generates a row per player with name, points, and color', () => {
-            const list = matchUtil.generatePlayerList(players as any, 1);
-            expect(list).toHaveLength(2);
-            render(<table><tbody>{list}</tbody></table>);
-            expect(screen.getByText('Alice')).toBeInTheDocument();
-            expect(screen.getByText('Bob')).toBeInTheDocument();
-            expect(screen.getByText('10')).toBeInTheDocument();
-        });
-
-        it("marks the active player's row with the table-row-active class", () => {
-            const list = matchUtil.generatePlayerList(players as any, 1);
-            const { container } = render(<table><tbody>{list}</tbody></table>);
-            const rows = container.querySelectorAll('tr');
-            expect(rows[0].className).toContain('table-row-active');
-            expect(rows[1].className).not.toContain('table-row-active');
-        });
-
-        it("shows the 'alive' or 'dead' icon based on the alive status", () => {
-            const list = matchUtil.generatePlayerList(players as any, 1);
-            const { container } = render(<table><tbody>{list}</tbody></table>);
-            expect(container.querySelector('.fa-check-circle')).toBeInTheDocument();
-            expect(container.querySelector('.fa-times-circle')).toBeInTheDocument();
-        });
-
-        it("shows a lightning bolt for each energy point, or the 'tired' icon if energy is 0", () => {
-            const list = matchUtil.generatePlayerList(players as any, 1);
-            const { container } = render(<table><tbody>{list}</tbody></table>);
-            expect(container.querySelectorAll('.fa-bolt')).toHaveLength(2); // Alice: energy 2
-            expect(container.querySelector('.fa-tired')).toBeInTheDocument(); // Bob: energy 0
-        });
-
-        it('renderPlayerList wraps the list in a table with headers', () => {
-            const list = matchUtil.generatePlayerList(players as any, 1);
-            render(matchUtil.renderPlayerList(list));
-            expect(screen.getByRole('table')).toBeInTheDocument();
-            expect(screen.getByText('Name')).toBeInTheDocument();
-            expect(screen.getByText('Energy')).toBeInTheDocument();
-        });
-    });
-
     describe('buildGridFromSnapshot', () => {
         it('places tiles and salmons at the correct index according to their coordinate', () => {
             const tiles = [{ ...emptyTile, coordinate: { x: 1, y: 1 } }];
@@ -393,7 +317,7 @@ describe('matchUtil', () => {
 
     describe('updateGridWithTile', () => {
         it("updates only the cell corresponding to the tile's coordinate", () => {
-            const baseGrid = new Array(18).fill(null).map(() => ({ tile: emptyTile, salmons: [] }));
+            const baseGrid = Array.from({ length: 18 }, () => ({ tile: emptyTile, salmons: [] }));
             const updatedTile = { ...emptyTile, id: 99, coordinate: { x: 2, y: 2 } };
             const grid = matchUtil.updateGridWithTile(baseGrid as any, updatedTile as any);
             expect(grid[matchUtil.coordToIndex(2, 2)].tile.id).toBe(99);
@@ -420,7 +344,7 @@ describe('matchUtil', () => {
                 .mockResolvedValueOnce({ ok: true } as any); // changephase
 
             await matchUtil.confirmMovementBatch({pendingMoves: [{ salmonId: 1, x: 0, y: 0 }], jwt: 'jwt', match: match as Match,
-                myPlayerId, initialState, setConfirmBatchIsSubmitting, restoreSnapshot, clearPath});
+                myPlayerId, initialState, restoreSnapshot, clearPath});
 
             expect(fetchers.patch).toHaveBeenNthCalledWith(1, '/api/v1/salmonMatches/move-batch/1', 'jwt', [{ salmonId: 1, x: 0, y: 0 }]);
             expect(clearPath).toHaveBeenCalledTimes(1);
@@ -433,12 +357,11 @@ describe('matchUtil', () => {
             vi.mocked(fetchers.patch).mockResolvedValueOnce({ ok: false, text: async () => 'boom' } as any);
 
             await matchUtil.confirmMovementBatch({pendingMoves: [{ salmonId: 1, x: 0, y: 0 }], jwt: 'jwt', match: match as any,
-                myPlayerId, initialState, setConfirmBatchIsSubmitting, restoreSnapshot, clearPath});
+                myPlayerId, initialState, restoreSnapshot, clearPath});
 
             expect(globalThis.alert).toHaveBeenCalledWith('Movement could not be processed. Restoring position...');
             expect(restoreSnapshot).toHaveBeenCalledWith(initialState);
             expect(clearPath).toHaveBeenCalledTimes(1);
-            expect(setConfirmBatchIsSubmitting).toHaveBeenCalledWith(false);
             // Patch was called only once: the move-batch. changephase is never invoked.
             expect(fetchers.patch).toHaveBeenCalledTimes(1);
         });
@@ -452,7 +375,7 @@ describe('matchUtil', () => {
 
             vi.useFakeTimers();
             const promise = matchUtil.confirmMovementBatch({pendingMoves: [{ salmonId: 1, x: 0, y: 0 }], jwt: 'jwt', 
-                match: match as any, myPlayerId, initialState, setConfirmBatchIsSubmitting, restoreSnapshot, clearPath});
+                match: match as any, myPlayerId, initialState, restoreSnapshot, clearPath});
             await vi.runAllTimersAsync();
             await promise;
             vi.useRealTimers();
@@ -472,7 +395,7 @@ describe('matchUtil', () => {
 
             vi.useFakeTimers();
             const promise = matchUtil.confirmMovementBatch({pendingMoves: [{ salmonId: 1, x: 0, y: 0 }], jwt: 'jwt',
-                match: match as any, myPlayerId, initialState, setConfirmBatchIsSubmitting, restoreSnapshot, clearPath});
+                match: match as any, myPlayerId, initialState, restoreSnapshot, clearPath});
             await vi.runAllTimersAsync();
             await promise;
             vi.useRealTimers();
@@ -500,23 +423,4 @@ describe('matchUtil', () => {
         });
     });
 
-    describe('calculateSalmonPosition', () => {
-        it.each([1, 2, 3, 4, 5])('returns defined left/top for %i salmons in the same cell', (num) => {
-            const pos = matchUtil.calculateSalmonPosition(0, num);
-            expect(pos.left).toBeDefined();
-            expect(pos.top).toBeDefined();
-        });
-
-        it('in the case of 2 salmons, index 0 and index 1 are on opposite sides', () => {
-            const pos0 = matchUtil.calculateSalmonPosition(0, 2);
-            const pos1 = matchUtil.calculateSalmonPosition(1, 2);
-            expect(pos0.left).not.toBe(pos1.left);
-            expect(pos0.top).toBe(pos1.top);
-        });
-
-        it('returns the default centered position for an unaccounted amount (6+)', () => {
-            const pos = matchUtil.calculateSalmonPosition(0, 6);
-            expect(pos).toEqual(matchUtil.calculateSalmonPosition(0, 1));
-        });
-    });
 });

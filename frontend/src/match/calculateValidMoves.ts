@@ -1,7 +1,7 @@
-import MatchTile from "../interfaces/MatchTile";
+import MatchTile, {isFull} from "../interfaces/MatchTile";
 import SalmonMatch from "../interfaces/SalmonMatch";
 import { TileType } from "../interfaces/Tile";
-import { GridCell, GRID_WIDTH, coordToIndex, isFull, GRID_HEIGHT } from "./matchUtil";
+import { GridCell, GRID_WIDTH, coordToIndex, GRID_HEIGHT } from "./matchUtil";
 
 // --- NEW TYPES FOR CLIENT-SIDE PREDICTION ---
 export type ValidMove = { x: number, y: number, energyUsed: number, salmonLoss: number, isJump: boolean, jumpedCoords?: {x: number, y: number} };

@@ -21,3 +21,8 @@ export const killEagle = (tile: MatchTile) => {
     tile.tile = { ...tile.tile, type: 'WATER' as any };
     if (tile.tile.image) tile.tile.image = tile.tile.image.replace('eagle', 'water');
 };
+
+export function isFull (tile: MatchTile) {
+    if (tile.capacity === 0) return false;
+    return tile.salmonsNumber >= tile.capacity;
+}
