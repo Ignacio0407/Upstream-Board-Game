@@ -155,7 +155,7 @@ export default function Game() {
         setConfirmBatchIsSubmitting(true);
         setValidMoves([]);
         setSelectedSalmon(null);
-        void confirmMovementBatch({pendingMoves, jwt, match, myPlayerId: myPlayer!.id, initialState: history[0],
+        await confirmMovementBatch({pendingMoves, jwt, match, myPlayerId: myPlayer!.id, initialState: history[0],
             restoreSnapshot: (backup: any) => {
                 setMatchTiles(backup.matchTiles);
                 setSalmons(backup.salmons.filter((s:SalmonMatch) => s.salmonsNumber > 0));
@@ -168,6 +168,8 @@ export default function Game() {
                 // Success callback
                 setPendingMoves([]);
                 setHistory([]);
+                setConfirmBatchIsSubmitting(false);
+                confirmingRef.current = false;
             }
         });
     };
