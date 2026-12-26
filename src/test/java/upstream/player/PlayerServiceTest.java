@@ -55,7 +55,7 @@ class PlayerServiceTest {
             players.add(p);
         }
         player = players.get(0);
-        player.setEnergy(5);
+        player.rechargeEnergy();
         player.setAlive(true);
         player.setPoints(0);
     }
@@ -76,7 +76,7 @@ class PlayerServiceTest {
 
     @Test
     void shouldNotThrowWhenEnergyIsSufficient() {
-        player.setEnergy(5);
+        player.rechargeEnergy();
         assertThatNoException().isThrownBy(() ->
             playerService.throwExceptionNotEnoughEnergy(player, 5)
         );

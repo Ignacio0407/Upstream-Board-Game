@@ -40,4 +40,12 @@ public class Player extends BaseEntity{
     @ManyToOne
     Match match;
 
+    public void rechargeEnergy() {
+        this.setEnergy(5);
+    }
+
+    public Boolean noEnergy() {
+        return this.getEnergy() <= 0;
+    }
+
 }

@@ -14,6 +14,8 @@ import upstream.exceptions.InsufficientEnergyException;
 import upstream.exceptions.NotValidMoveException;
 import upstream.match.Match;
 import upstream.matchtile.MatchTile;
+import upstream.matchtile.MatchTile.Direction;
+import upstream.matchtile.MatchTile.EnergyAndSalmonLoss;
 import upstream.matchtile.MatchTileService;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.Player;
@@ -22,7 +24,6 @@ import upstream.salmon.Salmon;
 import upstream.salmon.SalmonService;
 import upstream.salmonmatch.dto.SMCoordinateDTO;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
-import upstream.tile.TileType;
 
 @Service
 public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMatchDTO, Integer>{
@@ -45,8 +46,20 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
         this.messagingTemplate = messagingTemplate;
     }
 
+    public record MoveContext(
+        MatchTile myTile, MatchTile toTravel, Coordinate myCoordinate, Coordinate newCoordinate,
+        SalmonMatch salmonMatch, Player player) {}
+
     private MatchTile toWater(MatchTile tile) {
         return tile.eagleToWater(this.matchTileService.getWaterTile());
+    }
+
+    private MatchTile eagleAction(SalmonMatch salmonMatch, MatchTile matchTile) {
+        if (matchTile.isEagle()) {
+            salmonMatch.loseSalmon();
+            matchTile = this.toWater(matchTile);
+        }
+        return matchTile;
     }
 
 	public List<SalmonMatch> findAllFromMatch(Integer matchId) {
@@ -94,7 +107,7 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
     }
 
     public Integer findPointsFromAllSalmonInSpawn(SalmonMatch sm) {
-        return sm.getCoordinate().y() > 20 ? sm.getCoordinate().y() - 20 : 0;
+        return sm.isOnSpawn() ? sm.getCoordinate().y() - 20 : 0;
     }
 
     @Transactional
@@ -155,7 +168,7 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
 
     public void throwExceptionsInitial(Coordinate myCoordinate, Coordinate newCoordinate, Player player, MatchTile toTravel) {
         if(myCoordinate != null && myCoordinate.equals(newCoordinate)) throw new NotValidMoveException("You cannot go to where yo already are");
-        if (player.getEnergy() <= 0) throw new InsufficientEnergyException("Not enough energy for that move");
+        if (player.noEnergy()) throw new InsufficientEnergyException("Not enough energy for that move");
         if (myCoordinate == null && !newCoordinate.y().equals(0)) throw new NotValidMoveException("You can only advance from 1 to 1");
         if (player.getEnergy() < 3 && toTravel.isFull()) throw new NotValidMoveException("The tile is full and you don't have enough energy to jump!");
     }
@@ -169,22 +182,19 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
         }
     }
 
-    public MatchTile tileFullNull(List<MatchTile> matchTiles, Coordinate newCoordinate) {
-        Coordinate newCoordinate2 = new Coordinate(newCoordinate.x(), newCoordinate.y()+1);
-        return matchTiles.stream().filter(mT -> mT.getCoordinate() != null && mT.getCoordinate().equals(newCoordinate2)).findFirst().orElseThrow(() -> new NotValidMoveException("No tile exists at coordinate " + newCoordinate2));
-    }
-
     public MatchTile handleTileFull(Coordinate newCoordinate, SalmonMatch salmonMatch, MatchTile myTile,
-        MatchTile toTravel, List<MatchTile> matchTiles, Integer x, Integer y) {
-        Coordinate newCoordinate2 = newCoordinateToTravel(newCoordinate, x, y);
+        MatchTile toTravel, List<MatchTile> matchTiles, Integer x) {
+        Coordinate newCoordinate2 = newCoordinateToTravel(newCoordinate, x, 1);
         MatchTile toTravel2 = this.matchTileService.findMyTile(matchTiles, newCoordinate2);
         if (toTravel2 == null) throw new NotValidMoveException("You cannot go to the tile or it has not still been placed!");
+        if (toTravel2.isFull()) throw new NotValidMoveException("The destination tile and the next are full!");
 
         int salmonLoss = 0;
-        if (myTile.getTile().getType().equals(TileType.BEAR)) salmonLoss++;
-        if (toTravel.getTile().getType().equals(TileType.BEAR)) salmonLoss++;
-        if (toTravel2.getTile().getType().equals(TileType.BEAR)) salmonLoss++;
-        if (salmonLoss > 0) salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - salmonLoss));
+        if ((myTile != null && myTile.isBear())) salmonLoss++;
+        if (toTravel.isBear()) salmonLoss++;
+        if (toTravel2.isBear()) salmonLoss++;
+        toTravel2 = this.eagleAction(salmonMatch, toTravel2);
+        salmonMatch.loseSalmons(salmonLoss);
         return toTravel2;
     }
 
@@ -194,237 +204,80 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
 
     public void herons(List<SalmonMatch> salmonMatchesFromPlayer, List<MatchTile> matchTiles) {
         List<MatchTile> herons = matchTiles.stream()
-            .filter(t -> t.getTile() != null && t.getTile().getType().equals(TileType.HERON) && t.getCoordinate() != null).toList();
+            .filter(t -> t.getTile() != null && t.isHeron() && t.isPlaced()).toList();
         Map<Coordinate, List<SalmonMatch>> salmonsByCoord = salmonMatchesFromPlayer.stream().collect(Collectors.groupingBy(SalmonMatch::getCoordinate));
         for (MatchTile heron : herons) {
             List<SalmonMatch> salmonsHere = salmonsByCoord.get(heron.getCoordinate());
             if (salmonsHere != null && !salmonsHere.isEmpty()) {
                 SalmonMatch target = salmonsHere.stream().filter(s -> s.getSalmonsNumber() == 2).findFirst().orElse(salmonsHere.get(0));
-                target.setSalmonsNumber(Math.max(0, target.getSalmonsNumber() - 1));
+                target.loseSalmon();
                 this.setSalmonImage(target);
-                if (target.getSalmonsNumber() == 0) heron.setSalmonsNumber(heron.getSalmonsNumber() - 1);
+                if (!target.isAlive()) heron.removeSalmon();
             }
         }
     }
 
     public record CoordinateInteger(Coordinate coordinate, MatchTile toTravel, Integer energyUsed) {}
 
-    public CoordinateInteger fromSea (MatchTile toTravel, SalmonMatch salmonMatch, List<MatchTile> matchTiles, Coordinate newCoordinate, TileType toTravelType, Player player) {
+    public CoordinateInteger fromSea(MatchTile toTravel, SalmonMatch salmonMatch, List<MatchTile> matchTiles, Coordinate newCoordinate, Player player) {
         MatchTile toTravel2 = null;
         Coordinate newCoordinate2 = null;
         Integer energyUsed = 1;
 
         if (toTravel.isFull()) {
-                toTravel2 = tileFullNull(matchTiles, newCoordinate);
-                if (!toTravel2.isFull()) {
-                    energyUsed = 3;
-                    this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                    newCoordinate2 = new Coordinate(newCoordinate.x(), newCoordinate.y()+1);
-                    if (toTravelType.equals(TileType.BEAR)) salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-                    if(toTravel2.getTile().getType().equals(TileType.BEAR)) salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-                    if (toTravel2.getTile().getType().equals(TileType.EAGLE)) {
-                        salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-                        toTravel2 = toWater(toTravel2);
-                    }
-                }
-                else throw new NotValidMoveException("The next tile is also full!");
+            toTravel2 = this.handleTileFull(newCoordinate, salmonMatch, null, toTravel, matchTiles, 0);
+            return new CoordinateInteger(newCoordinateToTravel(newCoordinate, 0, 1), toTravel2, 3);
         }
-        else if (toTravelType.equals(TileType.BEAR) && List.of(0, 1).contains(toTravel.getOrientation())) {
-            energyUsed = 2;
+        else {
+            EnergyAndSalmonLoss loss = toTravel.enterLoss(Direction.ABOVE);
+            energyUsed = loss.energyLoss();
             this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-            salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-        }
-        else if(toTravelType.equals(TileType.JUMP) && List.of(0, 1, 5).contains(toTravel.getOrientation())) {
-            energyUsed = 2;
-            this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-        }
-        else if(toTravelType.equals(TileType.EAGLE)) {
-            salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-            toTravel = toWater(toTravel);
+            salmonMatch.loseSalmons(loss.salmonLoss());
         }
         return new CoordinateInteger(newCoordinate2, toTravel2, energyUsed);
     }
 
-    public Integer calculateMovementEnergy(TileType toTravelType, MatchTile toTravel, TileType myCoordinateType, MatchTile myTile,
-        Integer energyUsed, SalmonMatch salmonMatch, Player player, List<Integer> toTravelBearOrientations,
-        List<Integer> toTravelJumpOrientations, List<Integer> myBearOrientations, List<Integer> myJumpOrientations) {
+    public CoordinateInteger fromGridFull(List<MatchTile> matchTiles, MoveContext data) {
+        if (null != data.myCoordinate().x()) {
+            Integer dx = data.newCoordinate().getDirection(data.myCoordinate(),
+            "The destination tile is full and there are none to jump to!").dx;
 
-        boolean toTravelBearHasJump = toTravelType.equals(TileType.BEAR) && toTravelBearOrientations.contains(toTravel.getOrientation());
-        boolean toTravelHasJump = toTravelType.equals(TileType.JUMP) && toTravelJumpOrientations.contains(toTravel.getOrientation());
-
-        if (myCoordinateType.equals(TileType.BEAR)) {
-            if (myBearOrientations.contains(myTile.getOrientation())) {
-                energyUsed = 2;
-                this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                salmonMatch.setSalmonsNumber(Math.max(0, (toTravelType.equals(TileType.BEAR)) ? salmonMatch.getSalmonsNumber() - 2 : salmonMatch.getSalmonsNumber() - 1));
-            } else if (toTravelBearHasJump || toTravelHasJump) {
-                energyUsed = 2;
-                this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                salmonMatch.setSalmonsNumber(Math.max(0, toTravelBearHasJump ? salmonMatch.getSalmonsNumber() - 2 : toTravelHasJump ? salmonMatch.getSalmonsNumber() - 1 : salmonMatch.getSalmonsNumber()));
-            }
-        }
-        else if (myCoordinateType.equals(TileType.JUMP)) {
-            if (myJumpOrientations.contains(myTile.getOrientation())) {
-                energyUsed = 2;
-                this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                salmonMatch.setSalmonsNumber(Math.max(0, (toTravelType.equals(TileType.BEAR)) ? salmonMatch.getSalmonsNumber() - 1 : salmonMatch.getSalmonsNumber()));
-            } else if (toTravelBearHasJump || toTravelHasJump) {
-                energyUsed = 2;
-                this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                salmonMatch.setSalmonsNumber(Math.max(0, toTravelBearHasJump ? salmonMatch.getSalmonsNumber() - 1 : salmonMatch.getSalmonsNumber()));
-            }
-        }
-        else {
-            if (toTravelBearHasJump || toTravelHasJump) {
-                energyUsed = 2;
-                this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                salmonMatch.setSalmonsNumber(Math.max(0, toTravelBearHasJump ? salmonMatch.getSalmonsNumber() - 1 : salmonMatch.getSalmonsNumber()));
-            }
-        }
-
-        return energyUsed;
-    }
-
-    public Integer above (TileType toTravelType, MatchTile toTravel, TileType myCoordinateType, MatchTile myTile, Integer energyUsed, SalmonMatch salmonMatch, Player player) {
-        return calculateMovementEnergy(toTravelType, toTravel, myCoordinateType, myTile, energyUsed, salmonMatch, player,
-                List.of(0, 1),       // toTravelBearHasJump
-                List.of(0, 1, 5),    // toTravelHasJump
-                List.of(3, 4),       // myCoordinateType == BEAR
-                List.of(2, 3, 4)     // myCoordinateType == JUMP
-        );
-    }
-
-    public Integer left (TileType toTravelType, MatchTile toTravel, TileType myCoordinateType, MatchTile myTile, Integer energyUsed, SalmonMatch salmonMatch, Player player) {
-        return calculateMovementEnergy(toTravelType, toTravel, myCoordinateType, myTile, energyUsed, salmonMatch, player,
-                List.of(0, 5),       // toTravelBearHasJump
-                List.of(0, 4, 5),    // toTravelHasJump
-                List.of(2, 3),       // myCoordinateType == BEAR
-                List.of(1, 2, 3)     // myCoordinateType == JUMP
-        );
-    }
-
-    public Integer right (TileType toTravelType, MatchTile toTravel, TileType myCoordinateType, MatchTile myTile, Integer energyUsed, SalmonMatch salmonMatch, Player player) {
-        return calculateMovementEnergy(toTravelType, toTravel, myCoordinateType, myTile, energyUsed, salmonMatch, player,
-                List.of(1, 2),       // toTravelBearHasJump
-                List.of(0, 1, 2),    // toTravelHasJump
-                List.of(4, 5),       // myCoordinateType == BEAR
-                List.of(3, 4, 5)     // myCoordinateType == JUMP
-        );
-    }
-
-    public CoordinateInteger fromGridFull (List<MatchTile> matchTiles, Coordinate myCoordinate, Coordinate newCoordinate,
-    MatchTile toTravel, SalmonMatch salmonMatch, Player player, MatchTile myTile) {
-
-        MatchTile nextToTravel;
-        Coordinate nextCoordinate;
-
-        if (null != myCoordinate.x()) {
-            // Go up
-            if (newCoordinate.x().equals(myCoordinate.x())) {
-                nextToTravel = handleTileFull(newCoordinate, salmonMatch, myTile, toTravel, matchTiles, 0, 1);
-                if (!nextToTravel.isFull()) {
-                    nextCoordinate = newCoordinateToTravel(newCoordinate, 0, 1);
-                }
-                else throw new NotValidMoveException("The destination tile and the next are full!");
-            }
-            // From left
-            else if (newCoordinate.x() == myCoordinate.x() + 1) {
-                nextToTravel = handleTileFull(newCoordinate, salmonMatch, myTile, toTravel, matchTiles, 1, 1);
-                if (!nextToTravel.isFull()) {
-                    nextCoordinate = newCoordinateToTravel(newCoordinate, 1, 1);
-                }
-                else throw new NotValidMoveException("The destination tile and the next are full!");
-            }
-            // From right
-            else if (newCoordinate.x() == myCoordinate.x() - 1) {
-                nextToTravel = handleTileFull(newCoordinate, salmonMatch, myTile, toTravel, matchTiles, -1, 1);
-                if (!nextToTravel.isFull()) {
-                    nextCoordinate = newCoordinateToTravel(newCoordinate, -1, 1);
-                }
-                else throw new NotValidMoveException("The destination tile and the next are full!");
-            }
-            else throw new NotValidMoveException("The destination tile is full and there are none to jump to!");
-
-            if (nextCoordinate != null) {
-                if (player.getEnergy() < 3)
-                    throw new NotValidMoveException("You need 3 energy points to jump a full tile!");
-                if (nextToTravel.getTile().getType().equals(TileType.EAGLE)) {
-                    if (salmonMatch.getSalmonsNumber() > 0) salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-                    nextToTravel = toWater(nextToTravel);
-                }
-                myTile.setSalmonsNumber(myTile.getSalmonsNumber()-1);
-                this.setSalmonImage(salmonMatch);
-                return new CoordinateInteger(nextCoordinate, nextToTravel, 3);
-            }
+            MatchTile nextToTravel = handleTileFull(data.newCoordinate(), data.salmonMatch(), data.myTile(), data.toTravel(), matchTiles, dx);
+            Coordinate nextCoordinate = newCoordinateToTravel(data.newCoordinate(), dx, 1);
+            this.playerService.throwExceptionNotEnoughEnergy(data.player(), 3);
+            data.myTile().removeSalmon();
+            this.setSalmonImage(data.salmonMatch());
+            return new CoordinateInteger(nextCoordinate, nextToTravel, 3);
         }
         throw new IllegalStateException("Move from full tile couldn't be calculated");
     }
 
-    public Integer fromGrid (Coordinate myCoordinate,  MatchTile myTile, TileType myCoordinateType, Coordinate newCoordinate,
-    MatchTile toTravel,  TileType toTravelType, SalmonMatch salmonMatch, Integer energyUsed, Player player) {
-        Coordinate distance = new Coordinate((newCoordinate.x() - myCoordinate.x()), (newCoordinate.y() - myCoordinate.y()));
-        this.throwExceptionsGrid(distance, myCoordinate, newCoordinate, toTravel, player);
+    public Integer fromGrid(MoveContext data) {
+        Coordinate distance = data.newCoordinate().distanceTo(data.myCoordinate());
+        MatchTile toTravel = data.toTravel();
+        this.throwExceptionsGrid(distance, data.myCoordinate(), data.newCoordinate(), toTravel, data.player());
 
-        if(toTravelType.equals(TileType.EAGLE)) {
-            salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-            toTravel = toWater(toTravel);
-        }
-        // Goes up
-        if(newCoordinate.x().equals(myCoordinate.x()) && newCoordinate.y().equals(myCoordinate.y()+1))
-            energyUsed = this.above(toTravelType, toTravel, myCoordinateType, myTile, energyUsed, salmonMatch, player);
-        // Goes left
-        if(newCoordinate.x().equals(myCoordinate.x()-1))
-            energyUsed = this.left(toTravelType, toTravel, myCoordinateType, myTile, energyUsed, salmonMatch, player);
-        // Goes right
-        if(newCoordinate.x().equals(myCoordinate.x()+1)) {
-            energyUsed = this.right(toTravelType, toTravel, myCoordinateType, myTile, energyUsed, salmonMatch, player);
-        }
-        myTile.setSalmonsNumber(myTile.getSalmonsNumber()-1);
+        Direction direction = data.newCoordinate().getDirection(data.myCoordinate());
+        toTravel = this.eagleAction(data.salmonMatch(), toTravel);
+        EnergyAndSalmonLoss loss = MatchTile.calculateMoveLoss(toTravel, data.myTile(), direction);
+        Integer energyUsed = loss.energyLoss();
+        this.playerService.throwExceptionNotEnoughEnergy(data.player(), energyUsed);
+        data.salmonMatch().loseSalmons(loss.salmonLoss());
+        data.myTile().removeSalmon();
         return energyUsed;
     }
 
-    public Integer enterSpawnMovement (Coordinate myCoordinate, Coordinate newCoordinate, MatchTile myTile,
-    SalmonMatch salmonMatch, Integer energyUsed, Player player) {
-        TileType myTileType = myTile.getTile().getType();
-        if (Math.abs(myCoordinate.x() - newCoordinate.x()) <= 1 && Math.abs(myCoordinate.y() - newCoordinate.y()) <= 1) {
-            // Go up
-            if(newCoordinate.y() == myCoordinate.y() + 1 && myCoordinate.x().equals(newCoordinate.x())) {
-                if(myTileType.equals(TileType.BEAR) && List.of(3,4).contains(myTile.getOrientation())) {
-                    energyUsed = 2;
-                    this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                    salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-                }
-                else if(myTileType.equals(TileType.JUMP) && List.of(2,3,4).contains(myTile.getOrientation())) {
-                    energyUsed = 2;
-                    this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                }
-            }
-            // From left
-            else if(newCoordinate.x().equals(myCoordinate.x() + 1)) {
-                if(myTileType.equals(TileType.BEAR) && List.of(4,5).contains(myTile.getOrientation())) {
-                    energyUsed = 2;
-                    this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                    salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-                }
-                else if(myTileType.equals(TileType.JUMP) && List.of(3,4,5).contains(myTile.getOrientation())) {
-                    energyUsed = 2;
-                    this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                }
-            }
-            // From right
-            else if(newCoordinate.x().equals(myCoordinate.x() - 1)){
-                if(myTileType.equals(TileType.BEAR) && List.of(2,3).contains(myTile.getOrientation())) {
-                    energyUsed = 2;
-                    this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                    salmonMatch.setSalmonsNumber(Math.max(0, salmonMatch.getSalmonsNumber() - 1));
-                }
-                else if(myTileType.equals(TileType.JUMP) && List.of(1,2,3).contains(myTile.getOrientation())) {
-                    energyUsed = 2;
-                    this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-                }
-            }
-            myTile.setSalmonsNumber(myTile.getSalmonsNumber()-1);
+    public Integer enterSpawnMovement(MoveContext data) {
+        Integer energyUsed = 1;
+
+        if (Math.abs(data.myCoordinate().x() - data.newCoordinate().x()) <= 1 && Math.abs(data.myCoordinate().y() - data.newCoordinate().y()) <= 1) {
+            Direction direction = data.newCoordinate().getDirection(data.myCoordinate());
+            EnergyAndSalmonLoss loss = MatchTile.calculateMoveLoss(null, data.myTile(), direction);
+            energyUsed = loss.energyLoss();
+            data.salmonMatch().loseSalmons(loss.salmonLoss());
+            data.myTile().removeSalmon();
         }
+        this.playerService.throwExceptionNotEnoughEnergy(data.player(), energyUsed);
         return energyUsed;
     }
 }

@@ -11,4 +11,8 @@ public class SMCoordinateDTO {
     public SMCoordinateDTO(Coordinate coordinate) {
         this.coordinate = coordinate;
     }
+
+    public Boolean isOnSpawn() {
+        return this.getCoordinate() != null && this.getCoordinate().y() != null && this.getCoordinate().y() > 20;
+    }
 }

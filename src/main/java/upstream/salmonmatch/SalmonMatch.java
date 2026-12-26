@@ -43,4 +43,26 @@ public class SalmonMatch extends BaseEntity{
     @JoinColumn(name = "matches", nullable = false)
     private Match match;
 
+    public void loseSalmon() {
+        int current = this.getSalmonsNumber() != null ? this.getSalmonsNumber() : 0;
+        this.setSalmonsNumber(Math.max(0, current - 1));
+    }
+
+    public void loseSalmons(Integer loss) {
+        int current = this.getSalmonsNumber() != null ? this.getSalmonsNumber() : 0;
+        this.setSalmonsNumber(Math.max(0, current - loss));
+    }
+
+    public Boolean isOnRiver() {
+        return this.getCoordinate() != null && this.getCoordinate().y() != null && this.getCoordinate().y() < 20;
+    }
+
+    public Boolean isOnSpawn() {
+        return this.getCoordinate() != null && this.getCoordinate().y() != null && this.getCoordinate().y() > 20;
+    }
+
+    public Boolean isAlive() {
+        return this.getSalmonsNumber() != null && this.getSalmonsNumber() > 0;
+    }
+
 }

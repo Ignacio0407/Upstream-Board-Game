@@ -60,7 +60,7 @@ class SalmonMatchServiceTest {
 
         player = new Player();
         player.setId(1);
-        player.setEnergy(5);
+        player.rechargeEnergy();
         player.setMatch(match);
 
         salmon = new Salmon();

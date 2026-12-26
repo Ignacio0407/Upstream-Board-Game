@@ -180,4 +180,16 @@ class MatchServiceTest {
                 .isInstanceOf(NotValidMoveException.class)
                 .hasMessageContaining("It is not your turn!");
     }
+
+    @Test
+    @DisplayName("Match.checkEnterSpawn should throw before round 6 and pass from round 6")
+    void testMatchCheckEnterSpawn() {
+        match.setRound(5);
+        assertThatThrownBy(() -> match.checkEnterSpawn())
+                .isInstanceOf(NotValidMoveException.class)
+                .hasMessageContaining("You cannot enter spawn until round 6!");
+
+        match.setRound(6);
+        assertThatNoException().isThrownBy(() -> match.checkEnterSpawn());
+    }
 }

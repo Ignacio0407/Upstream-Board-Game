@@ -65,7 +65,7 @@ class MessageRepositoryTest {
         player = new Player();
         player.setAlive(true);
         player.setColor(Color.RED);
-        player.setEnergy(5);
+        player.rechargeEnergy();
         player.setName("Jugador 1");
         player.setPoints(0);
         player.setPlayerOrder(1);

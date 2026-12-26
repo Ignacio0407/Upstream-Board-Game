@@ -63,4 +63,12 @@ public class Match extends NamedEntity {
         }
 	}
 
+	public void checkEnterSpawn () {
+		if (this.getRound() < 6) throw new NotValidMoveException("You cannot enter spawn until round 6!");
+	}
+	
+	public void checkPhase(Phase phase) {
+		if (this.getPhase() != phase) throw new NotValidMoveException("You cannot do this action in this phase!");
+	}
+
 }

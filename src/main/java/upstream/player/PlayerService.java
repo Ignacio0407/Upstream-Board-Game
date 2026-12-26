@@ -99,7 +99,7 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
         p.setName(user.getName());
         p.setColor(color);
         p.setAlive(true);
-        p.setEnergy(5);
+        p.rechargeEnergy();
         p.setUserPlayer(user);
         p.setMatch(match);
         p.setPoints(0);
@@ -120,7 +120,7 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
     @Transactional
     public PlayerDTO regenerateEnergy(Integer id) {
         Player player = this.findById(id);
-        player.setEnergy(5);
+        player.rechargeEnergy();
         this.save(player);
         return this.toDTO(player);
     }
@@ -141,7 +141,7 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
 
     @Transactional
     public Boolean checkPlayerFinished(List<SMCoordinateDTO> salmons) {
-        return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.getCoordinate() != null && s.getCoordinate().y() > 20);
+        return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.getCoordinate() != null && s.isOnSpawn());
     }
 
     @Transactional

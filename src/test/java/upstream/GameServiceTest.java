@@ -128,7 +128,7 @@ class GameServiceTest {
         player1.setId(1);
         player1.setUserPlayer(user1);
         player1.setPlayerOrder(0);
-        player1.setEnergy(5);
+        player1.rechargeEnergy();
         player1.setAlive(true);
         player1.setPoints(0);
 
@@ -136,7 +136,7 @@ class GameServiceTest {
         player2.setId(2);
         player2.setUserPlayer(user2);
         player2.setPlayerOrder(1);
-        player2.setEnergy(5);
+        player2.rechargeEnergy();
         player2.setAlive(true);
         player2.setPoints(0);
 
@@ -1114,7 +1114,7 @@ class GameServiceTest {
 
                 assertThatThrownBy(() -> batchGameService.updateCoordinateBatch(1, moves))
                         .isInstanceOf(NotValidMoveException.class)
-                        .hasMessageContaining("tiles have to be placed");
+                        .hasMessageContaining("You cannot do this action in this phase!");
             }
 
             @Test
@@ -1234,7 +1234,7 @@ class GameServiceTest {
 
                 assertThatThrownBy(() -> batchGameService.updateCoordinateBatch(1, moves))
                         .isInstanceOf(NotValidMoveException.class)
-                        .hasMessageContaining("next tile is also full");
+                        .hasMessageContaining("The destination tile and the next are full!");
             }
         }
 
@@ -1316,25 +1316,59 @@ class GameServiceTest {
                         .isInstanceOf(NotValidMoveException.class)
                         .hasMessageContaining("The tile is full and you don't have enough energy to jump!");
             }
+
+            @Test
+            @DisplayName("Should jump diagonally right and left over full tiles")
+            void shouldJumpDiagonallyOverFullTiles() {
+                // Moving from (0,1) over full (1,1) -> lands on (2,2)
+                salmonMatch.setCoordinate(new Coordinate(0, 1));
+                MatchTile srcLeft = water(0, 1);
+                srcLeft.setSalmonsNumber(1);
+                MatchTile fullMid = tile(1, 1, TileType.WATER, 0, 2, 2);
+                MatchTile dstRight = water(2, 2);
+                stubBatch(salmonMatch, List.of(srcLeft, fullMid, dstRight));
+
+                batchGameService.updateCoordinateBatch(1, List.of(new MoveRequest(1, 1, 1, false)));
+
+                assertThat(salmonMatch.getCoordinate()).isEqualTo(new Coordinate(2, 2));
+                assertThat(player1.getEnergy()).isEqualTo(2);
+
+                // Moving from (2,1) over full (1,1) -> lands on (0,2)
+                player1.rechargeEnergy();
+                salmonMatch.setCoordinate(new Coordinate(2, 1));
+                MatchTile srcRight = water(2, 1);
+                srcRight.setSalmonsNumber(1);
+                MatchTile dstLeft = water(0, 2);
+                stubBatch(salmonMatch, List.of(srcRight, fullMid, dstLeft));
+
+                batchGameService.updateCoordinateBatch(1, List.of(new MoveRequest(1, 1, 1, false)));
+
+                assertThat(salmonMatch.getCoordinate()).isEqualTo(new Coordinate(0, 2));
+                assertThat(player1.getEnergy()).isEqualTo(2);
+            }
         }
 
         @Nested
         @DisplayName("Enter Spawn Logic")
         class EnterSpawn {
 
-            @ParameterizedTest(name = "From {0}({1}) -> energy={2}->{3}, salmons={4}->{5}")
+            @ParameterizedTest(name = "From ({0},4) {1}({2}) -> (1,5) | energy={3}->{4}, salmons={5}->{6}")
             @CsvSource({
-                "WATER, 0, 5, 4, 2, 2",
-                "BEAR,  3, 5, 3, 2, 1",
-                "JUMP,  3, 5, 3, 2, 2"
+                "1, WATER, 0, 5, 4, 2, 2",
+                "1, BEAR,  3, 5, 3, 2, 1",
+                "1, JUMP,  3, 5, 3, 2, 2",
+                "0, BEAR,  4, 5, 3, 2, 1",
+                "0, JUMP,  5, 5, 3, 2, 2",
+                "2, BEAR,  2, 5, 3, 2, 1",
+                "2, JUMP,  1, 5, 3, 2, 2"
             })
-            @DisplayName("Should apply correct logic when entering spawn based on origin tile")
-            void shouldEnterSpawnAsFlaggedMove(TileType myTileType, int orientation, int initEnergy,
+            @DisplayName("Should apply correct logic when entering spawn based on origin tile and direction")
+            void shouldEnterSpawnAsFlaggedMove(int srcX, TileType myTileType, int orientation, int initEnergy,
                                                int expEnergy, int initSalmons, int expSalmons) {
-                salmonMatch.setCoordinate(new Coordinate(1, 4));
+                salmonMatch.setCoordinate(new Coordinate(srcX, 4));
                 salmonMatch.setSalmonsNumber(initSalmons);
                 player1.setEnergy(initEnergy);
-                MatchTile myTile = tile(1, 4, myTileType, orientation, 10, 1);
+                MatchTile myTile = tile(srcX, 4, myTileType, orientation, 10, 1);
                 stubBatch(salmonMatch, List.of(myTile));
                 List<MoveRequest> moves = List.of(new MoveRequest(1, 1, 5, true));
 
@@ -1460,7 +1494,7 @@ class GameServiceTest {
             @Test
             @DisplayName("Should NOT apply Heron attacks when player still has energy left")
             void shouldNotApplyHeronsWhenPlayerStillHasEnergyLeft() {
-                player1.setEnergy(5);
+                player1.rechargeEnergy();
 
                 SalmonMatch movingSalmon = salmonMatch;
                 movingSalmon.setCoordinate(new Coordinate(1, 1));
