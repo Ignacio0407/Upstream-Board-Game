@@ -1,5 +1,6 @@
 package upstream.match;
 
+import upstream.exceptions.ConflictException;
 import upstream.exceptions.NotValidMoveException;
 import upstream.model.NamedEntity;
 import upstream.player.Player;
@@ -69,6 +70,12 @@ public class Match extends NamedEntity {
 	
 	public void checkPhase(Phase phase) {
 		if (this.getPhase() != phase) throw new NotValidMoveException("You cannot do this action in this phase!");
+	}
+
+	public void checkFinalScoreAlreadyCalculated () {
+		if (Boolean.TRUE.equals(this.getFinalScoreCalculated())) {
+            throw new ConflictException("Final score for this match has already been calculated");
+        }
 	}
 
 }

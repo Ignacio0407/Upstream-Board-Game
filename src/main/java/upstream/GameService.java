@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -326,17 +327,18 @@ public class GameService {
 
     @Transactional
     public MatchDTO finalScore(Integer id) {
-        List<Player> players = this.playerService.findPlayersByMatch(id);
         Match match = this.matchService.findById(id);
-        if (Boolean.TRUE.equals(match.getFinalScoreCalculated())) {
-            throw new ConflictException("Final score for this match has already been calculated");
-        }
+        match.checkFinalScoreAlreadyCalculated();
+        List<Player> players = this.playerService.findPlayersByMatch(id);
+        List<SalmonMatch> salmonMatchesInSpawn = this.salmonMatchService.findFromGameInSpawn(id);
+         Map<Player, List<SalmonMatch>> playerSalmonsInSpawn = salmonMatchesInSpawn.stream()
+        .collect(Collectors.groupingBy(sm -> sm.getPlayer()));
 
         // 1. Calculate game scores
-        List<User> updatedUsers = this.calculateFinalScore(players);
+        List<User> updatedUsers = this.calculateFinalScore(players, playerSalmonsInSpawn);
 
         // 2. Determine the winner
-        this.findWinner(players);
+        this.matchService.findWinner(match, players, playerSalmonsInSpawn);
 
         // 3. Persist users and players
         this.playerService.saveAll(players);
@@ -353,97 +355,20 @@ public class GameService {
         return this.matchService.toDTO( this.matchService.save(match));
     }
 
-    private void findWinner (List<Player> players) {
-        if (players == null || players.isEmpty()) return;
-
-        Match match = players.get(0).getMatch();
-        Map<Integer, List<SalmonMatch>> playerSalmonsInSpawn = new HashMap<>();
-        for (Player p : players) {
-            playerSalmonsInSpawn.put(p.getId(), this.salmonMatchService.findSalmonsFromPlayerInSpawn(p.getId()));
-        }
-
-        Comparator<Player> winnerComparator = (p1, p2) -> {
-            // 1. Highest total points
-            int points1 = p1.getPoints() != null ? p1.getPoints() : 0;
-            int points2 = p2.getPoints() != null ? p2.getPoints() : 0;
-            if (points1 != points2) {
-                return Integer.compare(points1, points2);
-            }
-
-            List<SalmonMatch> salmons1 = playerSalmonsInSpawn.getOrDefault(p1.getId(), Collections.emptyList());
-            List<SalmonMatch> salmons2 = playerSalmonsInSpawn.getOrDefault(p2.getId(), Collections.emptyList());
-
-            // 2. Tie-breaker 1: Highest number of surviving salmons in spawn
-            int totalSalmons1 = salmons1.stream().mapToInt(s -> s.getSalmonsNumber() != null ? s.getSalmonsNumber() : 0).sum();
-            int totalSalmons2 = salmons2.stream().mapToInt(s -> s.getSalmonsNumber() != null ? s.getSalmonsNumber() : 0).sum();
-            if (totalSalmons1 != totalSalmons2) {
-                return Integer.compare(totalSalmons1, totalSalmons2);
-            }
-
-            // 3. Tie-breaker 2: Highest number of salmon tokens in spawn
-            int tokenCount1 = salmons1.size();
-            int tokenCount2 = salmons2.size();
-            if (tokenCount1 != tokenCount2) {
-                return Integer.compare(tokenCount1, tokenCount2);
-            }
-
-            // 4. Tie-breaker 3: Highest advanced pieces (comparing Y coordinates ordered from highest to lowest)
-            List<Integer> coords1 = salmons1.stream()
-                .map(s -> (s.getCoordinate() != null && s.getCoordinate().y() != null) ? s.getCoordinate().y() : 0)
-                .sorted(Comparator.reverseOrder())
-                .toList();
-            List<Integer> coords2 = salmons2.stream()
-                .map(s -> (s.getCoordinate() != null && s.getCoordinate().y() != null) ? s.getCoordinate().y() : 0)
-                .sorted(Comparator.reverseOrder())
-                .toList();
-
-            for (int i = 0; i < Math.min(coords1.size(), coords2.size()); i++) {
-                int cmp = Integer.compare(coords1.get(i), coords2.get(i));
-                if (cmp != 0) {
-                    return cmp;
-                }
-            }
-
-            // 5. Tie-breaker 4 (in 2-player games): The player without the initial player marker wins
-            if (match != null && match.getPlayersNumber() != null && match.getPlayersNumber() == 2 && match.getInitialPlayer() != null) {
-                boolean isInitial1 = p1.getId().equals(match.getInitialPlayer().getId());
-                boolean isInitial2 = p2.getId().equals(match.getInitialPlayer().getId());
-                if (isInitial1 != isInitial2) {
-                    return Boolean.compare(!isInitial1, !isInitial2);
-                }
-            }
-
-            return 0;
-        };
-
-        Optional<Player> winner = players.stream().max(winnerComparator);
-        if(winner.isPresent()) {
-            User winnerUser = winner.get().getUserPlayer();
-            if (winnerUser != null) {
-                winnerUser.setVictories((winnerUser.getVictories() != null ? winnerUser.getVictories() : 0) + 1);
-            }
-        }
-    }
-    private List<User> calculateFinalScore (List<Player> players) {
+    private List<User> calculateFinalScore (List<Player> players, Map<Player, List<SalmonMatch>> playerSalmonsInSpawn) {
         List<User> updatedUsers = new ArrayList<>();
         for (Player p : players) {
             User u = p.getUserPlayer();
-            List<SalmonMatch> salmons = this.salmonMatchService.findSalmonsFromPlayerInSpawn(p.getId());
-            if (u != null) {
-                u.setPlayedgames((u.getPlayedgames() != null ? u.getPlayedgames() : 0) + 1);
-            }
+            List<SalmonMatch> salmons = playerSalmonsInSpawn.getOrDefault(p, Collections.emptyList());
+            if (u != null) u.incrementPlayedGames();
             if(!salmons.isEmpty()) {
                 Integer salmonPoints = salmons.stream().mapToInt(s -> this.salmonMatchService.findPointsFromAllSalmonInSpawn(s)).sum();
                 Integer filePoints = salmons.stream().mapToInt(sM -> sM.getSalmonsNumber()).sum();
                 Integer totalPoints = salmonPoints + filePoints;
                 p.setPoints(totalPoints);
-                if (u != null) {
-                    u.setTotalpoints((u.getTotalpoints() != null ? u.getTotalpoints() : 0) + totalPoints);
-                }
+                if (u != null) u.addPoints(totalPoints);
             }
-            if (u != null && !updatedUsers.contains(u)) {
-                updatedUsers.add(u);
-            }
+            updatedUsers.add(u);
         }
         return updatedUsers;
     }
@@ -570,7 +495,7 @@ public class GameService {
 
         Boolean enterSpawn
     ) {}
-
+    
     @Transactional
     public void updateCoordinateBatch(Integer matchId, List<MoveRequest> moves) throws NotValidMoveException, InsufficientEnergyException {
         if (moves == null || moves.isEmpty()) return;

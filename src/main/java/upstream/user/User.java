@@ -38,4 +38,12 @@ public class User extends NamedEntity {
 		return this.getAuthority().toString().toLowerCase().equals(auth.toString().toLowerCase());
 	}
 
+	public void incrementPlayedGames () {
+		this.setPlayedgames((this.getPlayedgames() != null ? this.getPlayedgames() : 0) + 1);
+	}
+
+	public void addPoints (Integer totalPoints) {
+		this.setTotalpoints((this.getTotalpoints() != null ? this.getTotalpoints() : 0) + totalPoints);
+	}
+
 }
