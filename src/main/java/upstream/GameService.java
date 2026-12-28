@@ -491,7 +491,7 @@ public class GameService {
 
         Boolean enterSpawn
     ) {}
-
+    
     @Transactional
     public void updateCoordinateBatch(Integer matchId, List<MoveRequest> moves) throws NotValidMoveException, InsufficientEnergyException {
         if (moves == null || moves.isEmpty()) return;
