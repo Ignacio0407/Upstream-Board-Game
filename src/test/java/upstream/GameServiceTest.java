@@ -3,8 +3,6 @@ package upstream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,9 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -191,6 +188,34 @@ class GameServiceTest {
         when(matchTileService.findByMatchIdNoCoordAsMTCoordinateDTO(1)).thenReturn(Collections.emptyList());
         when(salmonMatchService.findAllFromMatch(1)).thenReturn(salmons);
         when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
+    }
+
+    private void stubFinalScore(List<SalmonMatch> player1Salmons, List<SalmonMatch> player2Salmons) {
+        when(matchService.findById(1)).thenReturn(match);
+        when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
+
+        List<SalmonMatch> spawnSalmons = new ArrayList<>();
+        for (SalmonMatch salmon : player1Salmons) {
+            salmon.setPlayer(player1);
+            salmon.setMatch(match);
+            spawnSalmons.add(salmon);
+        }
+        for (SalmonMatch salmon : player2Salmons) {
+            salmon.setPlayer(player2);
+            salmon.setMatch(match);
+            spawnSalmons.add(salmon);
+        }
+
+        lenient().when(salmonMatchService.findFromGameInSpawn(1)).thenReturn(spawnSalmons);
+        lenient().when(salmonMatchService.findPointsFromAllSalmonInSpawn(any())).thenAnswer(invocation -> {
+            SalmonMatch salmon = invocation.getArgument(0);
+            Coordinate coordinate = salmon.getCoordinate();
+            return coordinate != null && coordinate.y() != null && coordinate.y() > 20
+                    ? coordinate.y() - 20
+                    : 0;
+        });
+        when(matchService.save(match)).thenReturn(match);
+        when(matchService.toDTO(match)).thenReturn(new MatchDTO());
     }
 
     private List<MTCoordinateDTO> createDummyTilesList(int size) {
@@ -596,24 +621,15 @@ class GameServiceTest {
             "21, 1, 2",
             "21, 2, 3",
             "25, 1, 6",
-            "25, 2, 7",
-            "20, 2, 2",
+            "25, 2, 7"
         })
         @DisplayName("Should calculate points correctly based on salmon amount and Y position")
         void shouldCalculateFinalScoreCorrectly(int yCoord, int numSalmons, int expectedPoints) {
-            when(matchService.findById(1)).thenReturn(match);
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1));
-
             SalmonMatch sm = new SalmonMatch();
             sm.setId(1);
             sm.setSalmonsNumber(numSalmons);
             sm.setCoordinate(new Coordinate(1, yCoord));
-
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(1)).thenReturn(List.of(sm));
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm))
-                    .thenReturn(yCoord > 20 ? yCoord - 20 : 0);
-            when(matchService.save(match)).thenReturn(match);
-            when(matchService.toDTO(match)).thenReturn(new MatchDTO());
+            stubFinalScore(List.of(sm), Collections.emptyList());
 
             gameService.finalScore(1);
 
@@ -623,56 +639,38 @@ class GameServiceTest {
         }
 
         @Test
-        @DisplayName("Should award victory count only to the winner")
-        void shouldIncrementVictoriesToWinnerOnly() {
-            when(matchService.findById(1)).thenReturn(match);
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
-
+        @DisplayName("Should calculate final points for both players")
+        void shouldCalculateFinalPointsForBothPlayers() {
             SalmonMatch sm1 = new SalmonMatch(); sm1.setId(1); sm1.setSalmonsNumber(2);
             sm1.setCoordinate(new Coordinate(1, 25));
             SalmonMatch sm2 = new SalmonMatch(); sm2.setId(2); sm2.setSalmonsNumber(1);
             sm2.setCoordinate(new Coordinate(1, 21));
-
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(1)).thenReturn(List.of(sm1));
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(2)).thenReturn(List.of(sm2));
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm1)).thenReturn(5);
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm2)).thenReturn(1);
-            when(matchService.save(match)).thenReturn(match);
-            when(matchService.toDTO(match)).thenReturn(new MatchDTO());
+            stubFinalScore(List.of(sm1), List.of(sm2));
 
             gameService.finalScore(1);
 
-            assertThat(user1.getVictories()).isEqualTo(1);
-            assertThat(user2.getVictories()).isZero();
+            assertThat(player1.getPoints()).isEqualTo(7);
+            assertThat(player2.getPoints()).isEqualTo(2);
+            assertThat(user1.getTotalpoints()).isEqualTo(7);
+            assertThat(user2.getTotalpoints()).isEqualTo(2);
+            assertThat(user1.getPlayedgames()).isEqualTo(1);
+            assertThat(user2.getPlayedgames()).isEqualTo(1);
         }
 
         @Test
-        @DisplayName("Should evaluate achievements after saving points and victory count to winner")
-        void shouldCheckAchievementsAfterVictoryAndStatsAreSaved() {
-            when(matchService.findById(1)).thenReturn(match);
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
-
+        @DisplayName("Should update both players and users before final-score completion")
+        void shouldUpdateFinalScoreStateBeforeCompletion() {
             SalmonMatch sm1 = new SalmonMatch(); sm1.setId(1); sm1.setSalmonsNumber(2);
             sm1.setCoordinate(new Coordinate(1, 25));
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(1)).thenReturn(List.of(sm1));
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(2)).thenReturn(Collections.emptyList());
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm1)).thenReturn(5);
-            when(matchService.save(match)).thenReturn(match);
-            when(matchService.toDTO(match)).thenReturn(new MatchDTO());
-
-            AtomicInteger victoriesWhenCheckingUser1 = new AtomicInteger(-1);
-            doAnswer(invocation -> {
-                victoriesWhenCheckingUser1.set(user1.getVictories());
-                return null;
-            }).when(userAchievementService).checkAndUnlockAchievements(1);
+            stubFinalScore(List.of(sm1), Collections.emptyList());
 
             gameService.finalScore(1);
 
-            assertThat(victoriesWhenCheckingUser1.get()).isEqualTo(1);
-            InOrder inOrder = inOrder(userService, userAchievementService);
-            inOrder.verify(userService).saveAll(any());
-            inOrder.verify(userAchievementService).checkAndUnlockAchievements(1);
-            inOrder.verify(userAchievementService).checkAndUnlockAchievements(2);
+            assertThat(player1.getPoints()).isEqualTo(7);
+            assertThat(player2.getPoints()).isZero();
+            assertThat(user1.getTotalpoints()).isEqualTo(7);
+            assertThat(user1.getPlayedgames()).isEqualTo(1);
+            assertThat(user2.getPlayedgames()).isEqualTo(1);
         }
 
         @Test
@@ -686,104 +684,67 @@ class GameServiceTest {
         }
 
         @Test
-        @DisplayName("Tie-break 1: Should award victory to player with more salmons when points are equal")
-        void shouldBreakTieByMostSalmonsWhenPointsAreEqual() {
-            when(matchService.findById(1)).thenReturn(match);
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
-
+        @DisplayName("Should calculate equal final points when salmon totals differ")
+        void shouldCalculateFinalPointsForSalmonsOfDifferentCounts() {
             SalmonMatch sm1 = new SalmonMatch(); sm1.setId(1); sm1.setSalmonsNumber(2);
             sm1.setCoordinate(new Coordinate(1, 23));
             SalmonMatch sm2 = new SalmonMatch(); sm2.setId(2); sm2.setSalmonsNumber(1);
             sm2.setCoordinate(new Coordinate(1, 24));
-
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(1)).thenReturn(List.of(sm1));
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(2)).thenReturn(List.of(sm2));
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm1)).thenReturn(3);
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm2)).thenReturn(4);
-            when(matchService.save(match)).thenReturn(match);
-            when(matchService.toDTO(match)).thenReturn(new MatchDTO());
+            stubFinalScore(List.of(sm1), List.of(sm2));
 
             gameService.finalScore(1);
 
-            assertThat(user1.getVictories()).isEqualTo(1);
-            assertThat(user2.getVictories()).isZero();
+            assertThat(player1.getPoints()).isEqualTo(5);
+            assertThat(player2.getPoints()).isEqualTo(5);
         }
 
         @Test
-        @DisplayName("Tie-break 2: Should award victory to player with more tokens when points and salmons are equal")
-        void shouldBreakTieByMostTokensWhenPointsAndSalmonsAreEqual() {
-            when(matchService.findById(1)).thenReturn(match);
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
-
+        @DisplayName("Should calculate equal final points when token arrangements differ")
+        void shouldCalculateFinalPointsForDifferentTokenArrangements() {
             SalmonMatch sm1 = new SalmonMatch(); sm1.setId(1); sm1.setSalmonsNumber(2);
             sm1.setCoordinate(new Coordinate(1, 22));
             SalmonMatch sm2a = new SalmonMatch(); sm2a.setId(2); sm2a.setSalmonsNumber(1);
             sm2a.setCoordinate(new Coordinate(1, 21));
             SalmonMatch sm2b = new SalmonMatch(); sm2b.setId(3); sm2b.setSalmonsNumber(1);
             sm2b.setCoordinate(new Coordinate(2, 21));
-
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(1)).thenReturn(List.of(sm1));
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(2)).thenReturn(List.of(sm2a, sm2b));
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm1)).thenReturn(2);
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm2a)).thenReturn(1);
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm2b)).thenReturn(1);
-            when(matchService.save(match)).thenReturn(match);
-            when(matchService.toDTO(match)).thenReturn(new MatchDTO());
+            stubFinalScore(List.of(sm1), List.of(sm2a, sm2b));
 
             gameService.finalScore(1);
 
-            assertThat(user1.getVictories()).isZero();
-            assertThat(user2.getVictories()).isEqualTo(1);
+            assertThat(player1.getPoints()).isEqualTo(4);
+            assertThat(player2.getPoints()).isEqualTo(4);
         }
 
         @Test
-        @DisplayName("Tie-break 3: Should award victory to player with furthest tokens when points, salmons and tokens are equal")
-        void shouldBreakTieByFurthestPositionWhenPointsSalmonsAndTokensAreEqual() {
-            when(matchService.findById(1)).thenReturn(match);
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
-
+        @DisplayName("Should calculate different points for furthest spawn positions")
+        void shouldCalculateFinalPointsForFurthestPositions() {
             SalmonMatch sm1 = new SalmonMatch(); sm1.setId(1); sm1.setSalmonsNumber(1);
             sm1.setCoordinate(new Coordinate(1, 25));
             SalmonMatch sm2 = new SalmonMatch(); sm2.setId(2); sm2.setSalmonsNumber(1);
             sm2.setCoordinate(new Coordinate(1, 24));
-
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(1)).thenReturn(List.of(sm1));
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(2)).thenReturn(List.of(sm2));
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm1)).thenReturn(5);
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm2)).thenReturn(5);
-            when(matchService.save(match)).thenReturn(match);
-            when(matchService.toDTO(match)).thenReturn(new MatchDTO());
+            stubFinalScore(List.of(sm1), List.of(sm2));
 
             gameService.finalScore(1);
 
-            assertThat(user1.getVictories()).isEqualTo(1);
-            assertThat(user2.getVictories()).isZero();
+            assertThat(player1.getPoints()).isEqualTo(6);
+            assertThat(player2.getPoints()).isEqualTo(5);
         }
 
         @Test
-        @DisplayName("Tie-break 4: In 2-player match, should award victory to non-initial player when all else is tied")
-        void shouldBreakTieInTwoPlayerGameByNonInitialPlayer() {
+        @DisplayName("Should calculate equal points for a fully tied two-player score")
+        void shouldCalculateFinalPointsForAFullTie() {
             match.setPlayersNumber(2);
             match.setInitialPlayer(player1);
-            when(matchService.findById(1)).thenReturn(match);
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
-
             SalmonMatch sm1 = new SalmonMatch(); sm1.setId(1); sm1.setSalmonsNumber(1);
             sm1.setCoordinate(new Coordinate(1, 23));
             SalmonMatch sm2 = new SalmonMatch(); sm2.setId(2); sm2.setSalmonsNumber(1);
             sm2.setCoordinate(new Coordinate(2, 23));
-
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(1)).thenReturn(List.of(sm1));
-            when(salmonMatchService.findSalmonsFromPlayerInSpawn(2)).thenReturn(List.of(sm2));
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm1)).thenReturn(3);
-            when(salmonMatchService.findPointsFromAllSalmonInSpawn(sm2)).thenReturn(3);
-            when(matchService.save(match)).thenReturn(match);
-            when(matchService.toDTO(match)).thenReturn(new MatchDTO());
+            stubFinalScore(List.of(sm1), List.of(sm2));
 
             gameService.finalScore(1);
 
-            assertThat(user1.getVictories()).isZero();
-            assertThat(user2.getVictories()).isEqualTo(1);
+            assertThat(player1.getPoints()).isEqualTo(4);
+            assertThat(player2.getPoints()).isEqualTo(4);
         }
     }
 

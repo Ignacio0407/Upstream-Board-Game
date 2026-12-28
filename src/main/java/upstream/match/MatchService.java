@@ -1,6 +1,9 @@
 package upstream.match;
 
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +17,7 @@ import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.Player;
+import upstream.salmonmatch.SalmonMatch;
 import upstream.user.User;
 
 @Service
@@ -107,6 +111,72 @@ public class MatchService extends BaseServiceWithDTO<Match, MatchDTO, Integer>{
         Player nextInitialPlayer = players.get(nextIndex);
         match.setInitialPlayer(nextInitialPlayer);
         return match;
+    }
+
+    public void findWinner (Match match, List<Player> players, Map<Player, List<SalmonMatch>> playerSalmonsInSpawn) {
+        if (players == null || players.isEmpty()) return;
+
+        Comparator<Player> winnerComparator = (p1, p2) -> {
+            // 1. Highest total points
+            int points1 = p1.getPoints() != null ? p1.getPoints() : 0;
+            int points2 = p2.getPoints() != null ? p2.getPoints() : 0;
+            if (points1 != points2) {
+                return Integer.compare(points1, points2);
+            }
+
+            List<SalmonMatch> salmons1 = playerSalmonsInSpawn.getOrDefault(p1, Collections.emptyList());
+            List<SalmonMatch> salmons2 = playerSalmonsInSpawn.getOrDefault(p2, Collections.emptyList());
+
+            // 2. Tie-breaker 1: Highest number of surviving salmons in spawn
+            int totalSalmons1 = salmons1.stream().mapToInt(s -> s.getSalmonsNumber() != null ? s.getSalmonsNumber() : 0).sum();
+            int totalSalmons2 = salmons2.stream().mapToInt(s -> s.getSalmonsNumber() != null ? s.getSalmonsNumber() : 0).sum();
+            if (totalSalmons1 != totalSalmons2) {
+                return Integer.compare(totalSalmons1, totalSalmons2);
+            }
+
+            // 3. Tie-breaker 2: Highest number of salmon tokens in spawn
+            int tokenCount1 = salmons1.size();
+            int tokenCount2 = salmons2.size();
+            if (tokenCount1 != tokenCount2) {
+                return Integer.compare(tokenCount1, tokenCount2);
+            }
+
+            // 4. Tie-breaker 3: Highest advanced pieces (comparing Y coordinates ordered from highest to lowest)
+            List<Integer> coords1 = salmons1.stream()
+                .map(s -> (s.getCoordinate() != null && s.getCoordinate().y() != null) ? s.getCoordinate().y() : 0)
+                .sorted(Comparator.reverseOrder())
+                .toList();
+            List<Integer> coords2 = salmons2.stream()
+                .map(s -> (s.getCoordinate() != null && s.getCoordinate().y() != null) ? s.getCoordinate().y() : 0)
+                .sorted(Comparator.reverseOrder())
+                .toList();
+
+            for (int i = 0; i < Math.min(coords1.size(), coords2.size()); i++) {
+                int cmp = Integer.compare(coords1.get(i), coords2.get(i));
+                if (cmp != 0) {
+                    return cmp;
+                }
+            }
+
+            // 5. Tie-breaker 4 (in 2-player games): The player without the initial player marker wins
+            if (match != null && match.getPlayersNumber() != null && match.getPlayersNumber() == 2 && match.getInitialPlayer() != null) {
+                boolean isInitial1 = p1.getId().equals(match.getInitialPlayer().getId());
+                boolean isInitial2 = p2.getId().equals(match.getInitialPlayer().getId());
+                if (isInitial1 != isInitial2) {
+                    return Boolean.compare(!isInitial1, !isInitial2);
+                }
+            }
+
+            return 0;
+        };
+
+        Optional<Player> winner = players.stream().max(winnerComparator);
+        if(winner.isPresent()) {
+            User winnerUser = winner.get().getUserPlayer();
+            if (winnerUser != null) {
+                winnerUser.setVictories((winnerUser.getVictories() != null ? winnerUser.getVictories() : 0) + 1);
+            }
+        }
     }
 
 }

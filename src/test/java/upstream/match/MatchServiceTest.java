@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,10 +20,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import upstream.exceptions.NotValidMoveException;
+import upstream.coordinate.Coordinate;
 import upstream.match.dto.CreateMatchRequest;
 import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
 import upstream.player.Player;
+import upstream.salmonmatch.SalmonMatch;
 import upstream.user.User;
 
 @ExtendWith(MockitoExtension.class)
@@ -39,20 +43,29 @@ class MatchServiceTest {
     private Player player1;
     private Player player2;
     private User user1;
+    private User user2;
 
     @BeforeEach
     void setUp() {
         user1 = new User();
         user1.setId(1);
         user1.setName("User1");
+        user1.setVictories(0);
+
+        user2 = new User();
+        user2.setId(2);
+        user2.setName("User2");
+        user2.setVictories(0);
 
         player1 = new Player();
         player1.setId(1);
         player1.setPlayerOrder(0);
+        player1.setUserPlayer(user1);
 
         player2 = new Player();
         player2.setId(2);
         player2.setPlayerOrder(1);
+        player2.setUserPlayer(user2);
 
         match = new Match();
         match.setId(1);
@@ -65,6 +78,14 @@ class MatchServiceTest {
         match.setActualPlayer(player1);
         match.setInitialPlayer(player1);
         match.setFinalScoreCalculated(false);
+    }
+
+    private SalmonMatch spawn(Player player, int y, int salmonsNumber) {
+        SalmonMatch salmon = new SalmonMatch();
+        salmon.setPlayer(player);
+        salmon.setSalmonsNumber(salmonsNumber);
+        salmon.setCoordinate(new Coordinate(1, y));
+        return salmon;
     }
 
     @Test
@@ -191,5 +212,86 @@ class MatchServiceTest {
 
         match.setRound(6);
         assertThatNoException().isThrownBy(() -> match.checkEnterSpawn());
+    }
+
+    @Test
+    @DisplayName("Winner should be the player with the highest points")
+    void findWinnerShouldUseHighestPoints() {
+        player1.setPoints(10);
+        player2.setPoints(8);
+
+        matchService.findWinner(match, List.of(player1, player2),
+                Map.of(player1, Collections.emptyList(), player2, Collections.emptyList()));
+
+        assertThat(user1.getVictories()).isEqualTo(1);
+        assertThat(user2.getVictories()).isZero();
+    }
+
+    @Test
+    @DisplayName("Winner tie-break should use surviving salmon count")
+    void findWinnerShouldUseSurvivingSalmonCount() {
+        player1.setPoints(10);
+        player2.setPoints(10);
+        SalmonMatch player1Salmon = spawn(player1, 23, 1);
+        SalmonMatch player2Salmon1 = spawn(player2, 23, 1);
+        SalmonMatch player2Salmon2 = spawn(player2, 24, 1);
+
+        matchService.findWinner(match, List.of(player1, player2),
+                Map.of(player1, List.of(player1Salmon),
+                        player2, List.of(player2Salmon1, player2Salmon2)));
+
+        assertThat(user1.getVictories()).isZero();
+        assertThat(user2.getVictories()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Winner tie-break should use the number of salmon tokens")
+    void findWinnerShouldUseSalmonTokenCount() {
+        player1.setPoints(10);
+        player2.setPoints(10);
+        SalmonMatch player1Salmon = spawn(player1, 23, 2);
+        SalmonMatch player2Salmon1 = spawn(player2, 23, 1);
+        SalmonMatch player2Salmon2 = spawn(player2, 24, 1);
+
+        matchService.findWinner(match, List.of(player1, player2),
+                Map.of(player1, List.of(player1Salmon),
+                        player2, List.of(player2Salmon1, player2Salmon2)));
+
+        assertThat(user1.getVictories()).isZero();
+        assertThat(user2.getVictories()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Winner tie-break should use the furthest salmon position")
+    void findWinnerShouldUseFurthestPosition() {
+        player1.setPoints(10);
+        player2.setPoints(10);
+        SalmonMatch player1Salmon = spawn(player1, 25, 1);
+        SalmonMatch player2Salmon = spawn(player2, 24, 1);
+
+        matchService.findWinner(match, List.of(player1, player2),
+                Map.of(player1, List.of(player1Salmon),
+                        player2, List.of(player2Salmon)));
+
+        assertThat(user1.getVictories()).isEqualTo(1);
+        assertThat(user2.getVictories()).isZero();
+    }
+
+    @Test
+    @DisplayName("Two-player final tie should award the player without the initial marker")
+    void findWinnerShouldUseNonInitialPlayerAsFinalTieBreak() {
+        match.setPlayersNumber(2);
+        match.setInitialPlayer(player1);
+        player1.setPoints(10);
+        player2.setPoints(10);
+        SalmonMatch player1Salmon = spawn(player1, 23, 1);
+        SalmonMatch player2Salmon = spawn(player2, 23, 1);
+
+        matchService.findWinner(match, List.of(player1, player2),
+                Map.of(player1, List.of(player1Salmon),
+                        player2, List.of(player2Salmon)));
+
+        assertThat(user1.getVictories()).isZero();
+        assertThat(user2.getVictories()).isEqualTo(1);
     }
 }
