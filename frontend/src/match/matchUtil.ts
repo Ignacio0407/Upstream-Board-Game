@@ -4,7 +4,7 @@ import '../static/css/game/game.css'
 import MatchTile, { emptyTile, killEagle } from '../interfaces/MatchTile.ts'
 import Player from '../interfaces/Player.ts'
 import Match from "../interfaces/Match.ts";
-import SalmonMatch, {getSalmonImage} from "../interfaces/SalmonMatch.ts";
+import SalmonMatch from "../interfaces/SalmonMatch.ts";
 import { JSX } from "react";
 import { Phase } from "../interfaces/Phase.ts";
 import ConfirmModal from "../util/ConfirmModal.tsx";
@@ -204,8 +204,7 @@ export const setPlayerEnergy = (players: Player[], playerId: number, energy: num
 
 export const buildUpdatedSalmon = (selectedSalmon: SalmonMatch, move: any, x: number, y: number) => {
     const newSalmonsNumber = Math.max(0, selectedSalmon.salmonsNumber - move.salmonLoss);
-    const newImage = getSalmonImage(selectedSalmon.salmon.image, newSalmonsNumber);
-    return { ...selectedSalmon, salmonsNumber: newSalmonsNumber, salmon: { ...selectedSalmon.salmon, image: newImage }, coordinate: { x, y } };
+    return { ...selectedSalmon, salmonsNumber: newSalmonsNumber, coordinate: { x, y } };
 };
 
 export const isActiveSalmonOf = (salmon: SalmonMatch, playerId: number) => salmon.playerId === playerId && salmon.salmonsNumber > 0 && isPlayableCoordinate(salmon.coordinate);

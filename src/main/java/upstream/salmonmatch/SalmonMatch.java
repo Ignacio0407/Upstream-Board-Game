@@ -3,11 +3,13 @@ package upstream.salmonmatch;
 import upstream.coordinate.Coordinate;
 import upstream.match.Match;
 import upstream.model.BaseEntity;
+import upstream.player.Color;
 import upstream.player.Player;
-import upstream.salmon.Salmon;
 import upstream.validation.ValidNumber;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -35,9 +37,9 @@ public class SalmonMatch extends BaseEntity{
     @Valid
     Coordinate coordinate;
     
+    @Enumerated(EnumType.STRING)
     @NotNull
-    @ManyToOne
-    Salmon salmon;
+    Color salmonColor;
 
     @ManyToOne
     @JoinColumn(name = "matches", nullable = false)

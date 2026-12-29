@@ -43,8 +43,6 @@ import upstream.salmonmatch.SalmonMatchService.CoordinateInteger;
 import upstream.salmonmatch.SalmonMatchService.MoveContext;
 import upstream.salmonmatch.dto.SMCoordinateDTO;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
-import upstream.tile.Tile;
-import upstream.tile.TileService;
 import upstream.user.User;
 import upstream.user.UserService;
 import upstream.userachievement.UserAchievementService;
@@ -57,18 +55,16 @@ public class GameService {
     private final MatchTileService matchTileService;
     private final SalmonMatchService salmonMatchService;
     private final UserService userService;
-    private final TileService tileService;
     private final UserAchievementService userAchievementService;
     private final SimpMessagingTemplate messagingTemplate;
     private final ApplicationEventPublisher eventPublisher;
 
-    public GameService(MatchService matchService, PlayerService playerService, MatchTileService matchTileService, SalmonMatchService salmonMatchService, UserService userService, TileService tileService, UserAchievementService userAchievementService, SimpMessagingTemplate messagingTemplate, ApplicationEventPublisher eventPublisher) {
+    public GameService(MatchService matchService, PlayerService playerService, MatchTileService matchTileService, SalmonMatchService salmonMatchService, UserService userService, UserAchievementService userAchievementService, SimpMessagingTemplate messagingTemplate, ApplicationEventPublisher eventPublisher) {
         this.matchService = matchService;
         this.playerService = playerService;
         this.matchTileService = matchTileService;
         this.salmonMatchService = salmonMatchService;
         this.userService = userService;
-        this.tileService = tileService;
         this.userAchievementService = userAchievementService;
         this.messagingTemplate = messagingTemplate;
         this.eventPublisher = eventPublisher;
@@ -452,9 +448,7 @@ public class GameService {
     @Transactional
     public void createMultipleMatchTiles(Integer matchId) {
         Match match = this.matchService.findById(matchId);
-        List<Tile> tiles = this.tileService.findAll();
-
-        List<MatchTile> matchTiles = this.matchTileService.createMultipleMatchTiles(match, tiles);
+        List<MatchTile> matchTiles = this.matchTileService.createMultipleMatchTiles(match);
         Collections.shuffle(matchTiles);
         this.matchTileService.saveAll(matchTiles);
         this.eventPublisher.publishEvent(new MatchStartedEvent(matchId));
@@ -556,7 +550,6 @@ public class GameService {
                 newCoordinate2 = new Coordinate(1, 21);
             }
             // --- Apply results in memory (¡Without doing this.save() here!) ---
-            this.salmonMatchService.setSalmonImage(currentSalmon);
             currentSalmon.setCoordinate(newCoordinate2 != null ? newCoordinate2 : newCoordinate);
             player.setEnergy(player.getEnergy() - energyUsed);
             // Sum and remove salmons from tiles so that the next step of the loop sees the updated board

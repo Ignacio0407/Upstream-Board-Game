@@ -67,16 +67,12 @@ import upstream.player.PlayerService.CreatePlayerTuple;
 import upstream.player.PlayerService.NextPlayerResult;
 import upstream.player.playerdto.CreatePlayerRequest;
 import upstream.player.playerdto.LobbyPlayerDTO;
-import upstream.salmon.Salmon;
-import upstream.salmon.SalmonService;
 import upstream.salmonmatch.SalmonMatch;
 import upstream.salmonmatch.SalmonMatchMapper;
 import upstream.salmonmatch.SalmonMatchRepository;
 import upstream.salmonmatch.SalmonMatchService;
 import upstream.salmonmatch.dto.SMCoordinateDTO;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
-import upstream.tile.Tile;
-import upstream.tile.TileService;
 import upstream.tile.TileType;
 import upstream.user.User;
 import upstream.user.UserService;
@@ -94,7 +90,6 @@ class GameServiceTest {
     @Mock private MatchTileService matchTileService;
     @Mock private SalmonMatchService salmonMatchService;
     @Mock private UserService userService;
-    @Mock private TileService tileService;
     @Mock private UserAchievementService userAchievementService;
     @Mock private SimpMessagingTemplate messagingTemplate;
     @Mock private ApplicationEventPublisher eventPublisher;
@@ -938,12 +933,10 @@ class GameServiceTest {
 
         @Test
         void shouldCreateMultipleMatchTilesAndNotifyMatchStarts() {
-            List<Tile> tiles = List.of(new Tile());
             List<MatchTile> createdTiles = new java.util.ArrayList<>(List.of(new MatchTile(), new MatchTile()));
 
             when(matchService.findById(1)).thenReturn(match);
-            when(tileService.findAll()).thenReturn(tiles);
-            when(matchTileService.createMultipleMatchTiles(match, tiles)).thenReturn(createdTiles);
+            when(matchTileService.createMultipleMatchTiles(match)).thenReturn(createdTiles);
 
             gameService.createMultipleMatchTiles(1);
 
@@ -973,12 +966,10 @@ class GameServiceTest {
 
         @Mock private SalmonMatchRepository salmonMatchRepository;
         @Mock private SalmonMatchMapper salmonMatchMapper;
-        @Mock private SalmonService salmonService;
 
         private SalmonMatchService realSalmonMatchService;
         private GameService batchGameService;
         private SalmonMatch salmonMatch;
-        private Salmon salmon;
 
         @BeforeEach
         void setUpBatch() {
@@ -989,36 +980,25 @@ class GameServiceTest {
 
             realSalmonMatchService = new SalmonMatchService(
                     salmonMatchRepository, salmonMatchMapper, playerService,
-                    salmonService, matchTileService, messagingTemplate);
+                    matchTileService, messagingTemplate);
             batchGameService = new GameService(
                     matchService, playerService, matchTileService, realSalmonMatchService,
-                    userService, tileService, userAchievementService, messagingTemplate, eventPublisher);
+                    userService, userAchievementService, messagingTemplate, eventPublisher);
 
             lenient().doCallRealMethod().when(playerService).throwExceptionNotEnoughEnergy(any(), any());
-
-            Tile waterTile = new Tile();
-            waterTile.setId(1);
-            waterTile.setType(TileType.WATER);
-            lenient().when(matchTileService.getWaterTile()).thenReturn(waterTile);
-
-            salmon = new Salmon();
-            salmon.setId(1);
-            salmon.setImage("salmon_2_red");
 
             salmonMatch = new SalmonMatch();
             salmonMatch.setId(1);
             salmonMatch.setPlayer(player1);
             salmonMatch.setMatch(match);
             salmonMatch.setSalmonsNumber(2);
-            salmonMatch.setSalmon(salmon);
+            salmonMatch.setSalmonColor(Color.RED);
         }
 
         private MatchTile tile(int x, int y, TileType type, int orientation, int capacity, int salmonsNumber) {
-            Tile t = new Tile();
-            t.setType(type);
             MatchTile mt = new MatchTile();
             mt.setCoordinate(new Coordinate(x, y));
-            mt.setTile(t);
+            mt.setTileType(type);
             mt.setOrientation(orientation);
             mt.setCapacity(capacity);
             mt.setSalmonsNumber(salmonsNumber);
@@ -1240,7 +1220,7 @@ class GameServiceTest {
                 assertThat(player1.getEnergy()).as("energía").isEqualTo(expEnergy);
                 assertThat(salmonMatch.getSalmonsNumber()).as("salmones").isEqualTo(expSalmons);
                 if (dstType == TileType.EAGLE) {
-                    assertThat(dst.getTile().getType()).isEqualTo(TileType.WATER);
+                    assertThat(dst.getTileType()).isEqualTo(TileType.WATER);
                 }
             }
 
@@ -1434,7 +1414,7 @@ class GameServiceTest {
                 heronVictim.setPlayer(player1);
                 heronVictim.setMatch(match);
                 heronVictim.setSalmonsNumber(2);
-                heronVictim.setSalmon(salmon);
+                heronVictim.setSalmonColor(Color.RED);
                 heronVictim.setCoordinate(new Coordinate(0, 5));
 
                 MatchTile src = water(1, 1);
@@ -1465,7 +1445,7 @@ class GameServiceTest {
                 potentialVictim.setPlayer(player1);
                 potentialVictim.setMatch(match);
                 potentialVictim.setSalmonsNumber(2);
-                potentialVictim.setSalmon(salmon);
+                potentialVictim.setSalmonColor(Color.RED);
                 potentialVictim.setCoordinate(new Coordinate(0, 5));
 
                 MatchTile src = water(1, 1);

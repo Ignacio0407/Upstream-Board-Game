@@ -20,8 +20,6 @@ import upstream.matchtile.MatchTileService;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.Player;
 import upstream.player.PlayerService;
-import upstream.salmon.Salmon;
-import upstream.salmon.SalmonService;
 import upstream.salmonmatch.dto.SMCoordinateDTO;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
 
@@ -31,17 +29,15 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
     SalmonMatchRepository salmonMatchRepository;
     public SalmonMatchMapper salmonMatchMapper;
     PlayerService playerService;
-    SalmonService salmonService;
     MatchTileService matchTileService;
     SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public SalmonMatchService(SalmonMatchRepository salmonMatchRepository, SalmonMatchMapper salmonMatchMapper,  PlayerService playerService,  SalmonService salmonService,  MatchTileService matchTileService, SimpMessagingTemplate messagingTemplate) {
+    public SalmonMatchService(SalmonMatchRepository salmonMatchRepository, SalmonMatchMapper salmonMatchMapper,  PlayerService playerService,  MatchTileService matchTileService, SimpMessagingTemplate messagingTemplate) {
         super(salmonMatchRepository, salmonMatchMapper);
         this.salmonMatchRepository = salmonMatchRepository;
         this.salmonMatchMapper = salmonMatchMapper;
         this.playerService = playerService;
-        this.salmonService = salmonService;
         this.matchTileService = matchTileService;
         this.messagingTemplate = messagingTemplate;
     }
@@ -51,7 +47,7 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
         SalmonMatch salmonMatch, Player player) {}
 
     private MatchTile toWater(MatchTile tile) {
-        return tile.eagleToWater(this.matchTileService.getWaterTile());
+        return tile.eagleToWater();
     }
 
     private MatchTile eagleAction(SalmonMatch salmonMatch, MatchTile matchTile) {
@@ -138,7 +134,7 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
         salmonMatchToUpdate.setSalmonsNumber(newSalmonMatch.getSalmonsNumber());
         salmonMatchToUpdate.setSpawningNumber(newSalmonMatch.getSpawningNumber());
         salmonMatchToUpdate.setCoordinate(newSalmonMatch.getCoordinate());
-        salmonMatchToUpdate.setSalmon(newSalmonMatch.getSalmon());
+        salmonMatchToUpdate.setSalmonColor(newSalmonMatch.getSalmonColor());
         salmonMatchToUpdate.setMatch(newSalmonMatch.getMatch());
         return salmonMatchToUpdate;
     }
@@ -148,22 +144,16 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
         Match match = player.getMatch();
         for (int i=0; i < 4; i++) {
             SalmonMatch salmonMatch = new SalmonMatch();
-            Salmon salmon = this.salmonService.findFirstByColor(player.getColor());
             Coordinate coordinate = new Coordinate(null, null);
             salmonMatch.setPlayer(player);
             salmonMatch.setSalmonsNumber(2);
             salmonMatch.setSpawningNumber(0);
             salmonMatch.setCoordinate(coordinate);
-            salmonMatch.setSalmon(salmon);
+            salmonMatch.setSalmonColor(player.getColor());
             salmonMatch.setMatch(match);
             salmonMatches.add(salmonMatch);
         }
         return salmonMatches;
-    }
-
-    public void setSalmonImage (SalmonMatch salmonMatch) {
-        if (!salmonMatch.getSalmon().getImage().contains("1") && salmonMatch.getSalmonsNumber() == 1)
-            salmonMatch.setSalmon(this.salmonService.findById(salmonMatch.getSalmon().getId()+5));
     }
 
     public void throwExceptionsInitial(Coordinate myCoordinate, Coordinate newCoordinate, Player player, MatchTile toTravel) {
@@ -204,14 +194,13 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
 
     public void herons(List<SalmonMatch> salmonMatchesFromPlayer, List<MatchTile> matchTiles) {
         List<MatchTile> herons = matchTiles.stream()
-            .filter(t -> t.getTile() != null && t.isHeron() && t.isPlaced()).toList();
+            .filter(t -> t.isHeron() && t.isPlaced()).toList();
         Map<Coordinate, List<SalmonMatch>> salmonsByCoord = salmonMatchesFromPlayer.stream().collect(Collectors.groupingBy(SalmonMatch::getCoordinate));
         for (MatchTile heron : herons) {
             List<SalmonMatch> salmonsHere = salmonsByCoord.get(heron.getCoordinate());
             if (salmonsHere != null && !salmonsHere.isEmpty()) {
                 SalmonMatch target = salmonsHere.stream().filter(s -> s.getSalmonsNumber() == 2).findFirst().orElse(salmonsHere.get(0));
                 target.loseSalmon();
-                this.setSalmonImage(target);
                 if (!target.isAlive()) heron.removeSalmon();
             }
         }
@@ -246,7 +235,6 @@ public class SalmonMatchService extends BaseServiceWithDTO<SalmonMatch, SalmonMa
             Coordinate nextCoordinate = newCoordinateToTravel(data.newCoordinate(), dx, 1);
             this.playerService.throwExceptionNotEnoughEnergy(data.player(), 3);
             data.myTile().removeSalmon();
-            this.setSalmonImage(data.salmonMatch());
             return new CoordinateInteger(nextCoordinate, nextToTravel, 3);
         }
         throw new IllegalStateException("Move from full tile couldn't be calculated");

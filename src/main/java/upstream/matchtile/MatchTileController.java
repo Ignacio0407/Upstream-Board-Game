@@ -2,7 +2,6 @@ package upstream.matchtile;
 
 import java.util.List;
 
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,7 +52,7 @@ public class MatchTileController extends BaseRestControllerWithDTO<MatchTile, Ma
 
     @PostMapping("/createMatchTiles/{matchId}")
     @ResponseStatus(HttpStatus.CREATED)
-    public void createMultipleMatchTiles(@PathVariable("matchId") Integer matchId) throws DataAccessException {
+    public void createMultipleMatchTiles(@PathVariable("matchId") Integer matchId) {
         this.gameService.createMultipleMatchTiles(matchId);
     }
 

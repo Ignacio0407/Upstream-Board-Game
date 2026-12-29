@@ -1,6 +1,6 @@
 import MatchTile, {isFull} from "../interfaces/MatchTile";
 import SalmonMatch from "../interfaces/SalmonMatch";
-import { TileType } from "../interfaces/Tile";
+import { TileType } from "../interfaces/TileType";
 import { GridCell, GRID_WIDTH, coordToIndex, GRID_HEIGHT } from "./matchUtil";
 
 // --- NEW TYPES FOR CLIENT-SIDE PREDICTION ---
@@ -84,9 +84,9 @@ const fromSea = (
     for (let targetX = 0; targetX < GRID_WIDTH; targetX++) {
         const targetCell = grid[coordToIndex(targetX, 0)];
         const toTravel = targetCell?.tile;
-        if (!toTravel?.tile) continue;
+        if (!toTravel?.tileType) continue;
 
-        const toTravelType = toTravel.tile.type as TileType;
+        const toTravelType = toTravel.tileType;
         const toOri = toTravel.orientation;
 
         if (isFull(toTravel)) {
@@ -117,8 +117,8 @@ const fromSeaFull = (
 
     let salmonLoss = 0;
     if (toTravelType === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tile.type === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tile.type === TileType.EAGLE) salmonLoss++;
+    if (landCell.tile.tileType === TileType.BEAR) salmonLoss++;
+    if (landCell.tile.tileType === TileType.EAGLE) salmonLoss++;
 
     return { x: targetX, y: 1, energyUsed: 3, salmonLoss, isJump: true, jumpedCoords: { x: targetX, y: 0 } };
 };
@@ -165,8 +165,8 @@ function fromGridFull(
     let salmonLoss = 0;
     if (myType === TileType.BEAR) salmonLoss++;
     if (toTravelType === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tile.type === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tile.type === TileType.EAGLE) salmonLoss++;
+    if (landCell.tile.tileType === TileType.BEAR) salmonLoss++;
+    if (landCell.tile.tileType === TileType.EAGLE) salmonLoss++;
 
     return { x: landX, y: landY, energyUsed: 3, salmonLoss, isJump: true, jumpedCoords: { x: targetX, y: targetY } };
 };
@@ -199,7 +199,7 @@ export const calculateValidMoves = (
     const { x: myX, y: myY } = salmon.coordinate;
     const myCell = grid[coordToIndex(myX, myY)];
     const myTile = myCell?.tile;
-    if (!myTile?.tile) return [];
+    if (!myTile?.tileType) return [];
 
     const validMoves: ValidMove[] = [];
     const directions: { dx: number, dy: number, type: Direction }[] = [
@@ -218,10 +218,10 @@ export const calculateValidMoves = (
 
         const targetCell = grid[coordToIndex(targetX, targetY)];
         const toTravel = targetCell?.tile;
-        if (!toTravel?.tile) return;
+        if (!toTravel?.tileType) return;
 
-        const myType = myTile.tile.type as TileType;
-        const toTravelType = toTravel.tile.type as TileType;
+        const myType = myTile.tileType;
+        const toTravelType = toTravel.tileType;
         const myOri = myTile.orientation;
         const toOri = toTravel.orientation;
 

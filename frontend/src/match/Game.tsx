@@ -9,10 +9,10 @@ import { ColorToRgb } from '../lobby/ColorParser.ts';
 import Chat from '../components/chat/Chat.tsx'
 import Match, { emptyMatch } from '../interfaces/Match.ts';
 import MatchTile, {emptyTile} from '../interfaces/MatchTile.ts';
-import SalmonMatch, {replaceSalmon, getExitCoord} from '../interfaces/SalmonMatch.ts';
+import SalmonMatch, {getSalmonImage, replaceSalmon, getExitCoord} from '../interfaces/SalmonMatch.ts';
 import Player from '../interfaces/Player.ts';
 import WebSocketManager from '../components/webSocketManager/webSocketManager.ts';
-import { TileType } from '../interfaces/Tile.ts';
+import { getTileImage, TileType } from '../interfaces/TileType.ts';
 import { Phase } from '../interfaces/Phase.ts';
 import { State } from '../interfaces/State.ts';
 import Coordinate, {toNumberOr} from '../interfaces/Coordinate.ts'
@@ -93,7 +93,7 @@ export default function Game() {
         else setValidMoves([]);
     };
 
-    function newMoves(updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, nextGrid: GridCell[], newEnergy: number) {
+    function newMoves(updatedSalmon: SalmonMatch, nextGrid: GridCell[], newEnergy: number) {
         if (updatedSalmon.salmonsNumber > 0) {
             const nextMoves = calculateValidMoves(updatedSalmon, nextGrid, newEnergy, match.playersNumber);
             setValidMoves(nextMoves);
@@ -103,7 +103,7 @@ export default function Game() {
         else setValidMoves([]);
     }
 
-    function applyMoveChanges(setPendingMoves: Dispatch<SetStateAction<PendingMove[]>>, updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, x: number, y: number, move: ValidMove, selectedSalmon: SalmonMatch, match: Match, setSelectedSalmon: Dispatch<SetStateAction<SalmonMatch | null>>, mysalmons: SalmonMatch[], myPlayer: Player, setPlayers: Dispatch<SetStateAction<Player[]>>) {
+    function applyMoveChanges(setPendingMoves: Dispatch<SetStateAction<PendingMove[]>>, updatedSalmon: SalmonMatch, x: number, y: number, move: ValidMove, selectedSalmon: SalmonMatch, match: Match, setSelectedSalmon: Dispatch<SetStateAction<SalmonMatch | null>>, mysalmons: SalmonMatch[], myPlayer: Player, setPlayers: Dispatch<SetStateAction<Player[]>>) {
         setPendingMoves(prev => [...prev, buildPendingMove(updatedSalmon.id, x, y, move, selectedSalmon, match.round)]);
         setSelectedSalmon(updatedSalmon);
         if (mysalmons.length === 0) {
@@ -111,7 +111,7 @@ export default function Game() {
         }
     }
 
-    function createListsAndUpdateGrid(salmons: SalmonMatch[], updatedSalmon: { salmonsNumber: number; salmon: { image: string; color: string; }; coordinate: { x: number; y: number; }; id: number; playerId: number; spawningNumber: number; matchId: number; }, myPlayer: Player, visible: boolean, setVisible: Dispatch<SetStateAction<boolean>>, handleConfirmBatch: () => void, move: ValidMove, x: number, y: number, selectedSalmon: SalmonMatch, matchTiles: MatchTile[]) {
+    function createListsAndUpdateGrid(salmons: SalmonMatch[], updatedSalmon: SalmonMatch, myPlayer: Player, visible: boolean, setVisible: Dispatch<SetStateAction<boolean>>, handleConfirmBatch: () => void, move: ValidMove, x: number, y: number, selectedSalmon: SalmonMatch, matchTiles: MatchTile[]) {
         const updatedSalmonsList = replaceSalmon(salmons, updatedSalmon);
         const mysalmons = updatedSalmonsList.filter(s => isActiveSalmonOf(s, myPlayer?.id));
         if (mysalmons.length === 0)
@@ -328,7 +328,7 @@ export default function Game() {
             <button type="button" className="unstyled-button shift-right" style={{ width: '150px', display: 'block' }}
                 onClick={() => handleTileClick(matchTilesNoCoordinate[0], myPlayer, match, setSelectedTile, setSelectedSalmon)}
             >
-                <img src={matchTilesNoCoordinate[0].tile.image} alt='Next tile to pick' 
+                <img src={getTileImage(matchTilesNoCoordinate[0].tileType)} alt='Next tile to pick'
                     style={{ 
                         width: '100%', 
                         transition: 'transform 0.35s ease-in-out', 
@@ -337,7 +337,7 @@ export default function Game() {
                 />
             </button>
             {!currentUserIsSpectator && myPlayer.id === match.actualPlayerId && match.phase === Phase.TILES && 
-            (matchTilesNoCoordinate[0].tile.type === TileType.BEAR || matchTilesNoCoordinate[0].tile.type === TileType.JUMP)
+            (matchTilesNoCoordinate[0].tileType === TileType.BEAR || matchTilesNoCoordinate[0].tileType === TileType.JUMP)
             && <button className='move-btn-diagonal' type="button" onClick={() => handleRotateTile(matchTilesNoCoordinate[0], jwt)}>Rotate Tile</button>}
         </div>
         }
@@ -348,7 +348,7 @@ export default function Game() {
                 {[...gridSpawn].reverse().map((salmons:SalmonMatch[], index) => (
                 <div key={`spawn-col-${5 - index}`} className="grid-item3">    
                     <div className='salmons-containerSpawn'>
-                    {salmons.map((s, i) => ((s.coordinate.y > 20 && <img key={`spawn-${s.id || i}`} src = {s.salmon.image} alt=""
+                    {salmons.map((s, i) => ((s.coordinate.y > 20 && <img key={`spawn-${s.id || i}`} src = {getSalmonImage(s.salmonColor, s.salmonsNumber)} alt=""
                         style={{                          
                             filter: `drop-shadow(0px 0px 5px ${ColorToRgb(players.find(p => p.id === s.playerId)?.color ?? '')})`,
                             border: `3px solid ${ColorToRgb(players.find(p => p.id === s.playerId)?.color ?? '')}`,
@@ -414,7 +414,7 @@ export default function Game() {
                         >
                             <div className="grid-item-content">
 
-                            {cell.tile && (<img src={cell.tile.tile.image} alt="" style={{...getRotationStyle(cell.tile)}}/>)}
+                            {cell.tile && (<img src={getTileImage(cell.tile.tileType)} alt="" style={{...getRotationStyle(cell.tile)}}/>)}
 
                             {/*Real salmons*/}
                             {cell.salmons?.map((salmon, sIndex) => {
@@ -432,7 +432,7 @@ export default function Game() {
                                         }}
                                         onClick={(e) => { e.stopPropagation(); onSalmonClickWrapper(salmon);}}
                                     >
-                                        <img src={salmon.salmon.image} alt="Real salmon" className="salmon-img"
+                                        <img src={getSalmonImage(salmon.salmonColor, salmon.salmonsNumber)} alt="Real salmon" className="salmon-img"
                                             style={{
                                                 filter: `drop-shadow(0px 0px 3px ${rgbColor})`,
                                                 border: selectedSalmon?.id === salmon.id ? `3px solid white` : `3px solid ${rgbColor}`
@@ -448,7 +448,7 @@ export default function Game() {
                                 const ghostPositionIndex = (cell.salmons?.length || 0) + ghostIdx;
                                 const position = calculateSalmonPosition(ghostPositionIndex, totalSalmons);
                                 return (
-                                    <img key={`ghost-${x}-${y}-${ghostSalmon.id}-${ghostIdx}`} src={ghostSalmon.salmon.image} alt="ghost" className="salmon-img"
+                                    <img key={`ghost-${x}-${y}-${ghostSalmon.id}-${ghostIdx}`} src={getSalmonImage(ghostSalmon.salmonColor, ghostSalmon.salmonsNumber)} alt="ghost" className="salmon-img"
                                         style={{
                                             ...position,
                                             opacity: 0.7,
@@ -486,7 +486,7 @@ export default function Game() {
                             onClick={() => onSalmonClickWrapper(s)}
                             style={{ width: 'fit-content', display: 'inline-block' }}
                         >
-                        <img src = {s.salmon.image} alt="Sea salmon"
+                        <img src = {getSalmonImage(s.salmonColor, s.salmonsNumber)} alt="Sea salmon"
                             style={{                          
                                 filter: `drop-shadow(0px 0px 5px ${ColorToRgb(players.find(p => p.id === s.playerId)?.color ?? '')})`,
                                 border: `3px solid ${ColorToRgb(players.find(p => p.id === s.playerId)?.color ?? '')}`,

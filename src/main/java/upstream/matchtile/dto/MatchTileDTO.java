@@ -1,7 +1,7 @@
 package upstream.matchtile.dto;
 
 import upstream.coordinate.Coordinate;
-import upstream.tile.Tile;
+import upstream.tile.TileType;
 import upstream.validation.ValidNumber;
 import jakarta.persistence.Embedded;
 import jakarta.validation.Valid;
@@ -27,17 +27,17 @@ public class MatchTileDTO {
     @Valid
     Coordinate coordinate;
 
-    Tile tile;
+    TileType tileType;
 
     Integer matchId;
 
-    public MatchTileDTO(Integer id, Integer capacity, Integer orientation, Integer salmonsNumber, Coordinate coordinate, Tile tile, Integer matchId) {
+    public MatchTileDTO(Integer id, Integer capacity, Integer orientation, Integer salmonsNumber, Coordinate coordinate, TileType tileType, Integer matchId) {
         this.id = id;
         this.capacity = capacity;
         this.orientation = orientation;
         this.salmonsNumber = salmonsNumber;
         this.coordinate = coordinate;
-        this.tile = tile;
+        this.tileType = tileType;
         this.matchId = matchId;
     }
 

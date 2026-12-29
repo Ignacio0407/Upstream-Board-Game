@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { calculateValidMoves } from './calculateValidMoves';
 import { GridCell, GRID_WIDTH, GRID_HEIGHT, coordToIndex } from './matchUtil';
-import { TileType } from '../interfaces/Tile';
+import { TileType } from '../interfaces/TileType';
 import SalmonMatch from '../interfaces/SalmonMatch';
 
 /**
@@ -21,7 +21,7 @@ const makeTile = (opts: {
     orientation: opts.orientation ?? 0,
     capacity: opts.capacity ?? 0,
     salmonsNumber: opts.salmonsNumber ?? 0,
-    tile: { type: opts.type, image: '' },
+    tileType: opts.type,
 });
 
 const emptyCellTile = { coordinate: null, orientation: 0, capacity: 0, salmonsNumber: 0, tile: null };

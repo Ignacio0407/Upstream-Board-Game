@@ -9,7 +9,7 @@ import * as matchUtil from "./matchUtil";
 import * as calculateValidMovesModule from "./calculateValidMoves.ts";
 import { Phase } from "../interfaces/Phase.ts";
 import { State } from "../interfaces/State.ts";
-import { TileType } from "../interfaces/Tile.ts";
+import { TileType } from "../interfaces/TileType.ts";
 
 // --- Mocks ---
 
@@ -58,14 +58,14 @@ const mockPlayers = [
     { id: 2, userId: 11, name: "player2", color: "BLUE", energy: 3, points: 0, alive: true }
 ];
 const mockMatchTiles = [
-    { id: 1, coordinate: null, orientation: 0, tile: { image: "tile1.png", type: "WATER" } },
-    { id: 2, coordinate: { x: 1, y: 1 }, orientation: 0, capacity: 0, salmonsNumber: 0, tile: { image: "tile2.png", type: "WATER" } }
+    { id: 1, coordinate: null, orientation: 0, tileType: TileType.WATER },
+    { id: 2, coordinate: { x: 1, y: 1 }, orientation: 0, capacity: 0, salmonsNumber: 0, tileType: TileType.WATER }
 ];
 
 // The salmon must have a valid coordinate to be rendered on the board.
 // If coordinate is null, querySelector(".salmon-img") will fail because it won't be in the DOM.
 const mockSalmons = [
-    { id: 1, playerId: 1, salmonsNumber: 5, salmon: { image: "salmon1.png" }, coordinate: { x: 1, y: 1 } }
+    { id: 1, playerId: 1, salmonsNumber: 2, salmonColor: "RED", coordinate: { x: 1, y: 1 } }
 ];
 
 const setupFetchState = (overrides: Record<string, any> = {}) => {
@@ -175,7 +175,7 @@ describe("Game Component", () => {
     });
 
     it.each(["BEAR", "JUMP"])("shows the rotate button for %s tiles during my turn in TILES phase", async (type) => {
-        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 999, tile: { type, image: "x.png" } }, mockMatchTiles[1]] });
+        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 999, tileType: type }, mockMatchTiles[1]] });
         render(<Game />);
         await waitFor(() => {
             expect(screen.getAllByRole("button", { name: /Rotate Tile/i })[0]).toBeInTheDocument();
@@ -183,14 +183,14 @@ describe("Game Component", () => {
     });
 
     it("does not show the rotate button for WATER tiles", async () => {
-        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 888, tile: { type: "WATER", image: "x.png" } }, mockMatchTiles[1]] });
+        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 888, tileType: TileType.WATER }, mockMatchTiles[1]] });
         render(<Game />);
         await waitFor(() => expect(screen.getByText(/Game: Epic Game/i)).toBeInTheDocument());
         expect(screen.queryByRole("button", { name: /Rotate Tile/i })).not.toBeInTheDocument();
     });
 
     it("calls handleRotateTile when clicking the rotate button", async () => {
-        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 999, tile: { type: TileType.BEAR, image: "x.png" } }, mockMatchTiles[1]] });
+        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 999, tileType: TileType.BEAR }, mockMatchTiles[1]] });
         render(<Game />);
         
         const rotateBtn = await screen.findByText("Rotate Tile");

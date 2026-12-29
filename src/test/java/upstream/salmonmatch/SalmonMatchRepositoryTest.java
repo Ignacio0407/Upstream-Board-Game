@@ -15,7 +15,6 @@ import upstream.match.Phase;
 import upstream.match.State;
 import upstream.player.Color;
 import upstream.player.Player;
-import upstream.salmon.Salmon;
 import upstream.salmonmatch.dto.SMCoordinateDTO;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
 import upstream.user.Authority;
@@ -37,7 +36,6 @@ class SalmonMatchRepositoryTest {
 
     private SalmonMatch smRiver;  // coordinate.y < 20
     private SalmonMatch smSpawn;  // coordinate.y > 20
-    private Salmon salmon;
 
     @BeforeEach
     void setUp() {
@@ -91,15 +89,13 @@ class SalmonMatchRepositoryTest {
         otherPlayer.setUserPlayer(otherUser);
         em.persist(otherPlayer);
 
-        salmon = em.find(Salmon.class, 1);
-        
         smRiver = new SalmonMatch();
         smRiver.setMatch(match);
         smRiver.setPlayer(player);
         smRiver.setCoordinate(new Coordinate(1, 10)); // y < 20 → river
         smRiver.setSalmonsNumber(2);
         smRiver.setSpawningNumber(0);
-        smRiver.setSalmon(salmon);
+        smRiver.setSalmonColor(Color.RED);
         em.persist(smRiver);
 
         smSpawn = new SalmonMatch();
@@ -108,7 +104,7 @@ class SalmonMatchRepositoryTest {
         smSpawn.setCoordinate(new Coordinate(1, 22)); // y > 20 → spawn
         smSpawn.setSalmonsNumber(1);
         smSpawn.setSpawningNumber(1);
-        smSpawn.setSalmon(salmon);
+        smSpawn.setSalmonColor(Color.RED);
         em.persist(smSpawn);
 
         em.flush();
@@ -120,6 +116,9 @@ class SalmonMatchRepositoryTest {
     void shouldReturnAllSalmonMatchesForMatchAsDTO() {
         List<SalmonMatchDTO> result = salmonMatchRepository.findByMatchIdAsDTO(match.getId());
         assertThat(result).hasSize(2);
+        assertThat(result).allSatisfy(dto -> {
+            assertThat(dto.getSalmonColor()).isEqualTo(Color.RED);
+        });
     }
 
     @Test
@@ -136,7 +135,7 @@ class SalmonMatchRepositoryTest {
         foreign.setCoordinate(new Coordinate(0, 5));
         foreign.setSalmonsNumber(1);
         foreign.setSpawningNumber(0);
-        foreign.setSalmon(salmon);
+        foreign.setSalmonColor(Color.RED);
         em.persistAndFlush(foreign);
 
         List<SalmonMatchDTO> result = salmonMatchRepository.findByMatchIdAsDTO(match.getId());

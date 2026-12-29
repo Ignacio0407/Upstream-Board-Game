@@ -3,7 +3,6 @@ package upstream.matchtile;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataAccessException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,30 +16,21 @@ import upstream.matchtile.dto.MatchTileDTO;
 import upstream.matchtile.dto.PlaceTileRequest;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.Player;
-import upstream.tile.Tile;
-import upstream.tile.TileService;
 import upstream.tile.TileType;
 
 @Service
 public class MatchTileService extends BaseServiceWithDTO<MatchTile, MatchTileDTO, Integer>{
 
-    TileService tileService;
     MatchTileRepository matchTileRepository;
     MatchTileMapper matchTileMapper;
     SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public MatchTileService(TileService tileService, MatchTileRepository matchTileRepository, MatchTileMapper matchTileMapper, SimpMessagingTemplate messagingTemplate) {
+    public MatchTileService(MatchTileRepository matchTileRepository, MatchTileMapper matchTileMapper, SimpMessagingTemplate messagingTemplate) {
         super(matchTileRepository, matchTileMapper);
-        this.tileService = tileService;
         this.matchTileRepository = matchTileRepository;
         this.matchTileMapper = matchTileMapper;
         this.messagingTemplate = messagingTemplate;
-    }
-
-    @Transactional(readOnly = true)
-    public Tile getWaterTile() {
-        return this.tileService.findById(1);
     }
 
     public List<MatchTile> findByMatchId(Integer matchId) {
@@ -82,7 +72,7 @@ public class MatchTileService extends BaseServiceWithDTO<MatchTile, MatchTileDTO
         matchTileToUpdate.setOrientation(newMatchTile.getOrientation());
         matchTileToUpdate.setSalmonsNumber(newMatchTile.getSalmonsNumber());
         matchTileToUpdate.setCoordinate(newMatchTile.getCoordinate());
-        matchTileToUpdate.setTile(newMatchTile.getTile());
+        matchTileToUpdate.setTileType(newMatchTile.getTileType());
         matchTileToUpdate.setMatch(newMatchTile.getMatch());
         return matchTileToUpdate;
     }
@@ -146,10 +136,10 @@ public class MatchTileService extends BaseServiceWithDTO<MatchTile, MatchTileDTO
         return new Tuple(match, matchTile);
     }
 
-    private void createMatchTile(MatchTile matchTile, Tile tile, Match match, List<MatchTile> createdTiles) {
-        matchTile.setTile(tile);
+    private void createMatchTile(MatchTile matchTile, TileType tileType, Match match, List<MatchTile> createdTiles) {
+        matchTile.setTileType(tileType);
         matchTile.setMatch(match);
-        if (tile.getType().equals(TileType.ROCK)) {
+        if (tileType == TileType.ROCK) {
             if (match.getPlayersNumber() > 2) matchTile.setCapacity(match.getPlayersNumber()-1);
             else matchTile.setCapacity(2); 
         }
@@ -160,32 +150,20 @@ public class MatchTileService extends BaseServiceWithDTO<MatchTile, MatchTileDTO
         createdTiles.add(matchTile);
     }
 
-    public List<MatchTile> createMultipleMatchTiles(Match match, List<Tile> tiles) throws DataAccessException {
+    private void addMatchTiles(Match match, TileType tileType, int count, List<MatchTile> createdTiles) {
+        for (int i = 0; i < count; i++) {
+            this.createMatchTile(new MatchTile(), tileType, match, createdTiles);
+        }
+    }
+
+    public List<MatchTile> createMultipleMatchTiles(Match match) {
         List<MatchTile> createdTiles = new ArrayList<>();
-        for (int i = 0; i < 7; i++) {
-            MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, tiles.get(0), match, createdTiles);
-        }
-        for (int i = 0; i < 5; i++) {
-            MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, tiles.get(1), match, createdTiles);
-        }
-        for (int i = 0; i < 5; i++) {
-            MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, tiles.get(2), match, createdTiles);
-        }
-        for (int i = 0; i < 3; i++) {
-            MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, tiles.get(3), match, createdTiles);
-        }
-        for (int i = 0; i < 5; i++) {
-            MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, tiles.get(4), match, createdTiles);
-        } 
-        for (int i = 0; i < 4; i++) {
-            MatchTile matchTile = new MatchTile();
-            this.createMatchTile(matchTile, tiles.get(5), match, createdTiles);
-        }    
+        this.addMatchTiles(match, TileType.WATER, 7, createdTiles);
+        this.addMatchTiles(match, TileType.ROCK, 5, createdTiles);
+        this.addMatchTiles(match, TileType.HERON, 5, createdTiles);
+        this.addMatchTiles(match, TileType.BEAR, 3, createdTiles);
+        this.addMatchTiles(match, TileType.EAGLE, 5, createdTiles);
+        this.addMatchTiles(match, TileType.JUMP, 4, createdTiles);
         return createdTiles;
     }
 

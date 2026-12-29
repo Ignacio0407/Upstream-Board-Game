@@ -1,4 +1,3 @@
-import Salmon from './Salmon.ts';
 import Coordinate from './Coordinate.ts';
 
 export default interface SalmonMatch {
@@ -9,11 +8,14 @@ export default interface SalmonMatch {
   /** * @min 0 * @max 5 */
   spawningNumber: number;
   coordinate: Coordinate;
-  salmon: Salmon;
+  salmonColor: string;
   matchId: number;
 }
 
-export const getSalmonImage = (image: string, salmonsNumber: number) => salmonsNumber === 1 && image.includes('2') ? image.replace('2', '1') : image;
+export const getSalmonImage = (color: string, salmonsNumber: number) => {
+    const colorName = color.charAt(0).toUpperCase() + color.slice(1).toLowerCase();
+    return `/images/salmons/${colorName}_${salmonsNumber === 1 ? 1 : 2}.webp`;
+};
 
 export const replaceSalmon = (salmons: SalmonMatch[], updatedSalmon: SalmonMatch) => salmons.map(s => s.id === updatedSalmon.id ? updatedSalmon : s).filter(s => s.salmonsNumber > 0);
 

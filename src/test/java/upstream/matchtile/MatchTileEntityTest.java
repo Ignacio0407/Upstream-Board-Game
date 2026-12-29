@@ -3,7 +3,6 @@ package upstream.matchtile;
 import upstream.coordinate.Coordinate;
 import upstream.matchtile.MatchTile.Direction;
 import upstream.matchtile.MatchTile.EnergyAndSalmonLoss;
-import upstream.tile.Tile;
 import upstream.tile.TileType;
 
 import java.util.Set;
@@ -43,22 +42,19 @@ class MatchTileEntityTest {
             matchTile.setCoordinate(new Coordinate(1, 0));
             assertTrue(matchTile.isPlaced());
 
-            Tile tile = new Tile();
-            matchTile.setTile(tile);
-
-            tile.setType(TileType.BEAR);
+            matchTile.setTileType(TileType.BEAR);
             assertTrue(matchTile.isBear());
             assertFalse(matchTile.isEagle());
 
-            tile.setType(TileType.EAGLE);
+            matchTile.setTileType(TileType.EAGLE);
             assertTrue(matchTile.isEagle());
             assertFalse(matchTile.isJump());
 
-            tile.setType(TileType.JUMP);
+            matchTile.setTileType(TileType.JUMP);
             assertTrue(matchTile.isJump());
             assertFalse(matchTile.isHeron());
 
-            tile.setType(TileType.HERON);
+            matchTile.setTileType(TileType.HERON);
             assertTrue(matchTile.isHeron());
             assertFalse(matchTile.isBear());
         }
@@ -66,19 +62,13 @@ class MatchTileEntityTest {
         @Test
         @DisplayName("eagleToWater replaces the tile and returns the same instance")
         void testEagleToWater_ConvertsTileToWater() {
-            Tile eagleTile = new Tile();
-            eagleTile.setType(TileType.EAGLE);
-            Tile waterTile = new Tile();
-            waterTile.setType(TileType.WATER);
-
             MatchTile matchTile = new MatchTile();
-            matchTile.setTile(eagleTile);
+            matchTile.setTileType(TileType.EAGLE);
 
-            MatchTile result = matchTile.eagleToWater(waterTile);
+            MatchTile result = matchTile.eagleToWater();
 
             assertSame(matchTile, result);
-            assertSame(waterTile, matchTile.getTile());
-            assertEquals(TileType.WATER, matchTile.getTile().getType());
+            assertEquals(TileType.WATER, matchTile.getTileType());
         }
     }
 
@@ -252,10 +242,8 @@ class MatchTileEntityTest {
     }
 
     private static MatchTile matchTile(TileType type, Integer orientation) {
-        Tile tile = new Tile();
-        tile.setType(type);
         MatchTile matchTile = new MatchTile();
-        matchTile.setTile(tile);
+        matchTile.setTileType(type);
         matchTile.setOrientation(orientation);
         return matchTile;
     }

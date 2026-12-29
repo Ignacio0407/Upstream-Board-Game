@@ -16,7 +16,6 @@ import upstream.match.Phase;
 import upstream.match.State;
 import upstream.matchtile.dto.MTCoordinateDTO;
 import upstream.matchtile.dto.MatchTileDTO;
-import upstream.tile.Tile;
 import upstream.tile.TileType;
 
 @DataJpaTest
@@ -30,9 +29,6 @@ class MatchTileRepositoryTest {
 
     private Match match;
     private Match otherMatch;
-    private Tile regularTile;
-    private Tile heronTile;
-
     // tileWithCoord → coordinate (1,10), regularTile
     // tileNoCoord   → coordinate null,   regularTile
     // heronWithCoord→ coordinate (2,15), heronTile
@@ -58,19 +54,9 @@ class MatchTileRepositoryTest {
         otherMatch.setFinalScoreCalculated(false);
         em.persist(otherMatch);
 
-        regularTile = new Tile();
-        regularTile.setType(TileType.WATER);
-        regularTile.setImage("/images/tiles/water.webp");
-        em.persist(regularTile);
-
-        heronTile = new Tile();
-        heronTile.setType(TileType.HERON);
-        heronTile.setImage("/images/tiles/heron.webp");
-        em.persist(heronTile);
-
         tileWithCoord = new MatchTile();
         tileWithCoord.setMatch(match);
-        tileWithCoord.setTile(regularTile);
+        tileWithCoord.setTileType(TileType.WATER);
         tileWithCoord.setCoordinate(new Coordinate(1, 10));
         tileWithCoord.setCapacity(2);
         tileWithCoord.setOrientation(0);
@@ -79,7 +65,7 @@ class MatchTileRepositoryTest {
 
         tileNoCoord = new MatchTile();
         tileNoCoord.setMatch(match);
-        tileNoCoord.setTile(regularTile);
+        tileNoCoord.setTileType(TileType.WATER);
         tileNoCoord.setCoordinate(null);
         tileNoCoord.setCapacity(2);
         tileNoCoord.setOrientation(0);
@@ -88,7 +74,7 @@ class MatchTileRepositoryTest {
 
         heronWithCoord = new MatchTile();
         heronWithCoord.setMatch(match);
-        heronWithCoord.setTile(heronTile);
+        heronWithCoord.setTileType(TileType.HERON);
         heronWithCoord.setCoordinate(new Coordinate(2, 15));
         heronWithCoord.setCapacity(1);
         heronWithCoord.setOrientation(1);
@@ -104,6 +90,7 @@ class MatchTileRepositoryTest {
     void shouldReturnAllMatchTilesForMatchAsDTO() {
         List<MatchTileDTO> result = matchTileRepository.findByMatchIdAsDTO(match.getId());
         assertThat(result).hasSize(3);
+        assertThat(result).anySatisfy(dto -> assertThat(dto.getTileType()).isEqualTo(TileType.HERON));
     }
 
     @Test
@@ -116,7 +103,7 @@ class MatchTileRepositoryTest {
     void shouldNotReturnTilesFromOtherMatchAsDTO() {
         MatchTile foreign = new MatchTile();
         foreign.setMatch(otherMatch);
-        foreign.setTile(regularTile);
+        foreign.setTileType(TileType.WATER);
         foreign.setCoordinate(new Coordinate(0, 5));
         foreign.setCapacity(2);
         foreign.setOrientation(0);
@@ -156,7 +143,7 @@ class MatchTileRepositoryTest {
     void shouldReturnHeronTilesWithCoordinateForMatch() {
         List<MatchTile> result = matchTileRepository.findHeronWithCoordFromGame(match.getId());
         assertThat(result).hasSize(1);
-        assertThat(result.get(0).getTile().getType()).isEqualTo(TileType.HERON);
+        assertThat(result.get(0).getTileType()).isEqualTo(TileType.HERON);
         assertThat(result.get(0).getCoordinate()).isNotNull();
     }
 
@@ -169,7 +156,7 @@ class MatchTileRepositoryTest {
     @Test
     void shouldNotReturnNonHeronTilesFromHeronQuery() {
         List<MatchTile> result = matchTileRepository.findHeronWithCoordFromGame(match.getId());
-        assertThat(result).noneMatch(mt -> mt.getTile().getType() != TileType.HERON);
+        assertThat(result).noneMatch(mt -> mt.getTileType() != TileType.HERON);
     }
 
     // ── findByCoordinate ──────────────────────────────────────────────────────

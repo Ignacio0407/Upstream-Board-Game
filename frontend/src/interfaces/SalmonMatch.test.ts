@@ -3,16 +3,12 @@ import SalmonMatch, { getExitCoord, getSalmonImage, replaceSalmon } from './Salm
 
 describe('SalmonMatch helpers', () => {
     describe('getSalmonImage', () => {
-        it('uses the single-salmon image when one salmon remains', () => {
-            expect(getSalmonImage('/images/salmon2.png', 1)).toBe('/images/salmon1.png');
+        it('uses the single-salmon sprite when one remains', () => {
+            expect(getSalmonImage('RED', 1)).toBe('/images/salmons/Red_1.webp');
         });
 
-        it('keeps the existing image when more than one salmon remains', () => {
-            expect(getSalmonImage('/images/salmon2.png', 2)).toBe('/images/salmon2.png');
-        });
-
-        it('keeps the image when it does not contain a two-salmon marker', () => {
-            expect(getSalmonImage('/images/salmon.png', 1)).toBe('/images/salmon.png');
+        it('uses the pair sprite otherwise', () => {
+            expect(getSalmonImage('YELLOW', 2)).toBe('/images/salmons/Yellow_2.webp');
         });
     });
 

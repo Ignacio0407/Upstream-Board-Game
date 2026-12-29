@@ -102,6 +102,25 @@ describe('matchUtil', () => {
         });
     });
 
+    describe('buildUpdatedSalmon', () => {
+        it('updates the count and position without introducing a separate sprite state', () => {
+            const salmon = {
+                id: 1,
+                salmonsNumber: 2,
+                salmonColor: 'RED',
+                coordinate: { x: 1, y: 1 },
+            } as SalmonMatch;
+
+            const updated = matchUtil.buildUpdatedSalmon(salmon, { salmonLoss: 1 }, 2, 3);
+
+            expect(updated).toMatchObject({
+                salmonsNumber: 1,
+                salmonColor: 'RED',
+                coordinate: { x: 2, y: 3 },
+            });
+        });
+    });
+
     describe('changephase', () => {
         it('calls patch to change phase', async () => {
             vi.mocked(fetchers.patch).mockResolvedValue({ ok: true } as any);
@@ -348,7 +367,6 @@ describe('matchUtil', () => {
 
             expect(fetchers.patch).toHaveBeenNthCalledWith(1, '/api/v1/salmonMatches/move-batch/1', 'jwt', [{ salmonId: 1, x: 0, y: 0 }]);
             expect(clearPath).toHaveBeenCalledTimes(1);
-            expect(setConfirmBatchIsSubmitting).toHaveBeenCalledWith(false);
             expect(fetchers.patch).toHaveBeenNthCalledWith(2, '/api/v1/matches/1/changephase/1', 'jwt');
             expect(restoreSnapshot).not.toHaveBeenCalled();
         });
@@ -382,7 +400,7 @@ describe('matchUtil', () => {
 
             expect(restoreSnapshot).not.toHaveBeenCalled();
             expect(globalThis.alert).not.toHaveBeenCalled();
-            expect(clearPath).toHaveBeenCalledTimes(2); // once in the try block, another in the catch block after exhausting the flow
+            expect(clearPath).toHaveBeenCalledTimes(1);
         });
 
         it('if the batch is saved but changephase fails all 3 retries, alerts of persistent failure', async () => {

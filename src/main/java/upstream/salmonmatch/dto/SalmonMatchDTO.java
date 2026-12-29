@@ -1,7 +1,7 @@
 package upstream.salmonmatch.dto;
 
 import upstream.coordinate.Coordinate;
-import upstream.salmon.Salmon;
+import upstream.player.Color;
 import upstream.validation.ValidNumber;
 import jakarta.validation.Valid;
 import lombok.Getter;
@@ -24,18 +24,18 @@ public class SalmonMatchDTO {
     @Valid
     Coordinate coordinate;
     
-    Salmon salmon;
+    Color salmonColor;
 
     Integer matchId;
 
     public SalmonMatchDTO() {}
-    public SalmonMatchDTO(Integer id, Integer playerId, Integer salmonsNumber, Integer spawningNumber, Coordinate coordinate, Salmon salmon, Integer matchId) {
+    public SalmonMatchDTO(Integer id, Integer playerId, Integer salmonsNumber, Integer spawningNumber, Coordinate coordinate, Color salmonColor, Integer matchId) {
         this.id = id;
         this.playerId = playerId;
         this.salmonsNumber = salmonsNumber;
         this.spawningNumber = spawningNumber;
         this.coordinate = coordinate;
-        this.salmon = salmon;
+        this.salmonColor = salmonColor;
         this.matchId = matchId;
     }
 

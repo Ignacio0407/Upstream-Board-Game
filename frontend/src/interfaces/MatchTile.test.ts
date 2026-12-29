@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import MatchTile, { emptyTile, isFull, killEagle } from './MatchTile';
-import { TileType } from './Tile';
+import { TileType } from './TileType';
 
 describe('MatchTile helpers', () => {
     describe('isFull', () => {
@@ -19,7 +19,7 @@ describe('MatchTile helpers', () => {
         it('also considers a rock tile full when capacity is reached', () => {
             expect(isFull({
                 ...tile,
-                tile: { ...tile.tile, type: TileType.ROCK },
+                tileType: TileType.ROCK,
             })).toBe(true);
         });
 
@@ -29,16 +29,15 @@ describe('MatchTile helpers', () => {
     });
 
     describe('killEagle', () => {
-        it('turns an eagle tile into water and updates its image', () => {
+        it('turns an eagle tile into water', () => {
             const tile: MatchTile = {
                 ...emptyTile,
-                tile: { id: 1, type: TileType.EAGLE, image: 'eagle-tile.png' },
+                tileType: TileType.EAGLE,
             };
 
             killEagle(tile);
 
-            expect(tile.tile.type).toBe(TileType.WATER);
-            expect(tile.tile.image).toBe('water-tile.png');
+            expect(tile.tileType).toBe(TileType.WATER);
         });
 
         it('leaves non-eagle tiles unchanged', () => {
@@ -49,16 +48,15 @@ describe('MatchTile helpers', () => {
             expect(tile).toEqual(emptyTile);
         });
 
-        it('changes the type even when the eagle has no image', () => {
+        it('changes the type to water', () => {
             const tile: MatchTile = {
                 ...emptyTile,
-                tile: { id: 1, type: TileType.EAGLE, image: '' },
+                tileType: TileType.EAGLE,
             };
 
             killEagle(tile);
 
-            expect(tile.tile.type).toBe(TileType.WATER);
-            expect(tile.tile.image).toBe('');
+            expect(tile.tileType).toBe(TileType.WATER);
         });
     });
 });

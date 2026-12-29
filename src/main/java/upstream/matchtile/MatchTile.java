@@ -3,13 +3,14 @@ package upstream.matchtile;
 import upstream.coordinate.Coordinate;
 import upstream.match.Match;
 import upstream.model.BaseEntity;
-import upstream.tile.Tile;
 import upstream.tile.TileType;
 import upstream.validation.ValidNumber;
 
 import java.util.Set;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.Valid;
@@ -35,8 +36,8 @@ public class MatchTile extends BaseEntity {
     @Valid
     Coordinate coordinate;
 
-    @ManyToOne
-    Tile tile;
+    @Enumerated(EnumType.STRING)
+    TileType tileType;
 
     @ManyToOne
     Match match;
@@ -45,8 +46,8 @@ public class MatchTile extends BaseEntity {
         return this.getSalmonsNumber() >= this.getCapacity();
     }
 
-    public MatchTile eagleToWater(Tile waterTile) {
-        this.setTile(waterTile);
+    public MatchTile eagleToWater() {
+        this.tileType = TileType.WATER;
         return this;
     }
 
@@ -60,19 +61,19 @@ public class MatchTile extends BaseEntity {
     }
 
     public Boolean isBear() {
-        return this.getTile() != null && TileType.BEAR.equals(this.getTile().getType());
+        return TileType.BEAR.equals(tileType);
     }
 
     public Boolean isEagle() {
-        return this.getTile() != null && TileType.EAGLE.equals(this.getTile().getType());
+        return TileType.EAGLE.equals(tileType);
     }
 
     public Boolean isJump() {
-        return this.getTile() != null && TileType.JUMP.equals(this.getTile().getType());
+        return TileType.JUMP.equals(tileType);
     }
 
     public Boolean isHeron() {
-        return this.getTile() != null && TileType.HERON.equals(this.getTile().getType());
+        return TileType.HERON.equals(tileType);
     }
 
     public record EnergyAndSalmonLoss (Integer energyLoss, Integer salmonLoss) {

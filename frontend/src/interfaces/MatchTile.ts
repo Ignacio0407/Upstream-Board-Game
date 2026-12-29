@@ -1,5 +1,5 @@
 import Coordinate from "./Coordinate.ts";
-import Tile, { TileType } from './Tile.ts';
+import { TileType } from './TileType.ts';
 
 export default interface MatchTile {
   id: number;
@@ -10,16 +10,14 @@ export default interface MatchTile {
   /** * @min 0 * @max 5 */
   salmonsNumber: number;
   coordinate: Coordinate;
-  tile: Tile;
+  tileType: TileType;
   matchId: number;
 }
 
-export const emptyTile: MatchTile = { id: 0, capacity: 0, orientation: 0, salmonsNumber: 0, coordinate: { x: 0, y: 0 }, tile: { id: 0, image:'', type: TileType.WATER }, matchId: 0 };
+export const emptyTile: MatchTile = { id: 0, capacity: 0, orientation: 0, salmonsNumber: 0, coordinate: { x: 0, y: 0 }, tileType: TileType.EMPTY, matchId: 0 };
 
 export const killEagle = (tile: MatchTile) => {
-    if (tile.tile?.type !== 'EAGLE') return;
-    tile.tile = { ...tile.tile, type: 'WATER' as any };
-    if (tile.tile.image) tile.tile.image = tile.tile.image.replace('eagle', 'water');
+    if (tile.tileType === TileType.EAGLE) tile.tileType = TileType.WATER;
 };
 
 export function isFull (tile: MatchTile) {

@@ -28,8 +28,6 @@ import upstream.matchtile.dto.MTCoordinateDTO;
 import upstream.matchtile.dto.MatchTileDTO;
 import upstream.matchtile.dto.PlaceTileRequest;
 import upstream.player.Player;
-import upstream.tile.Tile;
-import upstream.tile.TileService;
 import upstream.tile.TileType;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,7 +36,6 @@ class MatchTileServiceTest {
     @InjectMocks
     private MatchTileService matchTileService;
 
-    @Mock private TileService tileService;
     @Mock private MatchTileRepository matchTileRepository;
     @Mock private MatchTileMapper matchTileMapper;
     @Mock private SimpMessagingTemplate messagingTemplate;
@@ -62,18 +59,6 @@ class MatchTileServiceTest {
         matchTile.setId(1);
         matchTile.setMatch(match);
         matchTile.setCoordinate(new Coordinate(1, 0));
-    }
-
-    // ── getWaterTile ──────────────────────────────────────────────────────────
-
-    @Test
-    void shouldReturnWaterTile() {
-        Tile waterTile = new Tile();
-        waterTile.setId(1);
-        waterTile.setType(TileType.WATER);
-        when(tileService.findById(1)).thenReturn(waterTile);
-
-        assertThat(matchTileService.getWaterTile()).isEqualTo(waterTile);
     }
 
     // ── validateTilePlacement ─────────────────────────────────────────────────
@@ -169,60 +154,39 @@ class MatchTileServiceTest {
 
     // ── createMultipleMatchTiles ──────────────────────────────────────────────
 
-    private List<Tile> sixCatalogTiles(TileType rockOrDefaultType) {
-        List<Tile> tiles = new ArrayList<>();
-        for (int i = 0; i < 6; i++) {
-            Tile t = new Tile();
-            t.setId(i + 1);
-            t.setType(rockOrDefaultType);
-            tiles.add(t);
-        }
-        return tiles;
-    }
-
     @Test
     void shouldCreate29MatchTilesWithCorrectCounts() {
-        List<Tile> catalog = List.of(
-            tileOf(TileType.WATER),
-            tileOf(TileType.ROCK),
-            tileOf(TileType.HERON),
-            tileOf(TileType.BEAR),
-            tileOf(TileType.EAGLE),
-            tileOf(TileType.JUMP)
-        );
-
-        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match, catalog);
+        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match);
 
         assertThat(created).hasSize(29);
-        assertThat(created.stream().filter(mt -> mt.getTile().getType() == TileType.ROCK)).hasSize(5);
+        assertThat(created.stream().filter(mt -> mt.getTileType() == TileType.WATER)).hasSize(7);
+        assertThat(created.stream().filter(mt -> mt.getTileType() == TileType.ROCK)).hasSize(5);
+        assertThat(created.stream().filter(mt -> mt.getTileType() == TileType.HERON)).hasSize(5);
+        assertThat(created.stream().filter(mt -> mt.getTileType() == TileType.BEAR)).hasSize(3);
+        assertThat(created.stream().filter(mt -> mt.getTileType() == TileType.EAGLE)).hasSize(5);
+        assertThat(created.stream().filter(mt -> mt.getTileType() == TileType.JUMP)).hasSize(4);
     }
 
     @Test
     void shouldSetRockCapacityToPlayersMinusOneWhenMoreThan2Players() {
         match.setPlayersNumber(4);
-        List<Tile> catalog = sixCatalogTiles(TileType.ROCK);
 
-        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match, catalog);
+        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match);
 
         assertThat(created).hasSize(29);
-        assertThat(created).allMatch(mt -> mt.getCapacity().equals(3));
+        assertThat(created).filteredOn(mt -> mt.getTileType() == TileType.ROCK)
+                .allMatch(mt -> mt.getCapacity().equals(3));
     }
 
     @Test
     void shouldSetRockCapacityToTwoWhenTwoOrLessPlayers() {
         match.setPlayersNumber(2);
-        List<Tile> catalog = sixCatalogTiles(TileType.ROCK);
 
-        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match, catalog);
+        List<MatchTile> created = matchTileService.createMultipleMatchTiles(match);
 
         assertThat(created).hasSize(29);
-        assertThat(created).allMatch(mt -> mt.getCapacity().equals(2));
-    }
-
-    private Tile tileOf(TileType type) {
-        Tile t = new Tile();
-        t.setType(type);
-        return t;
+        assertThat(created).filteredOn(mt -> mt.getTileType() == TileType.ROCK)
+                .allMatch(mt -> mt.getCapacity().equals(2));
     }
 
     // ── Repository & Notification helpers ─────────────────────────────────────
@@ -262,8 +226,7 @@ class MatchTileServiceTest {
         newTile.setSalmonsNumber(3);
         Coordinate c = new Coordinate(1, 1);
         newTile.setCoordinate(c);
-        Tile t = new Tile();
-        newTile.setTile(t);
+        newTile.setTileType(TileType.HERON);
         Match m = new Match();
         newTile.setMatch(m);
 
@@ -273,7 +236,7 @@ class MatchTileServiceTest {
         assertThat(result.getOrientation()).isEqualTo(2);
         assertThat(result.getSalmonsNumber()).isEqualTo(3);
         assertThat(result.getCoordinate()).isEqualTo(c);
-        assertThat(result.getTile()).isEqualTo(t);
+        assertThat(result.getTileType()).isEqualTo(TileType.HERON);
         assertThat(result.getMatch()).isEqualTo(m);
     }
 

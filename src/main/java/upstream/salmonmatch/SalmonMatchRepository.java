@@ -13,11 +13,11 @@ import upstream.salmonmatch.dto.SalmonMatchDTO;
 public interface SalmonMatchRepository extends BaseRepository<SalmonMatch, SalmonMatchDTO, Integer>{
 
     @Override
-    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmon, sm.match.id) FROM SalmonMatch sm WHERE sm.id = :id")
+    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmonColor, sm.match.id) FROM SalmonMatch sm WHERE sm.id = :id")
     Optional<SalmonMatchDTO> findByIdAsDTO(Integer id);
 
     @Override
-    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmon, sm.match.id) FROM SalmonMatch sm")
+    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmonColor, sm.match.id) FROM SalmonMatch sm")
     List<SalmonMatchDTO> findAllAsDTO();
     
     List<SalmonMatch> findByMatchId(@Param("matchId") Integer matchId);
@@ -27,13 +27,13 @@ public interface SalmonMatchRepository extends BaseRepository<SalmonMatch, Salmo
     @Query("SELECT sm from SalmonMatch sm WHERE sm.match.id = :matchId AND sm.coordinate.y > 20")
     List<SalmonMatch> findFromGameInSpawn(@Param("matchId") Integer matchId);
 
-    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmon, sm.match.id) FROM SalmonMatch sm WHERE sm.match.id = :matchId")
+    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmonColor, sm.match.id) FROM SalmonMatch sm WHERE sm.match.id = :matchId")
     List<SalmonMatchDTO> findByMatchIdAsDTO(@Param("matchId") Integer matchId);
 
-    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmon, sm.match.id) FROM SalmonMatch sm WHERE sm.player.id = :playerId")
+    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmonColor, sm.match.id) FROM SalmonMatch sm WHERE sm.player.id = :playerId")
     List<SalmonMatchDTO> findByPlayerIdAsDTO(@Param("playerId") Integer playerId);
 
-    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmon, sm.match.id) FROM SalmonMatch sm WHERE sm.match.id = :matchId AND sm.coordinate.y > 20")
+    @Query("SELECT new upstream.salmonmatch.dto.SalmonMatchDTO(sm.id, sm.player.id, sm.salmonsNumber, sm.spawningNumber, sm.coordinate, sm.salmonColor, sm.match.id) FROM SalmonMatch sm WHERE sm.match.id = :matchId AND sm.coordinate.y > 20")
     List<SalmonMatchDTO> findFromGameInSpawnAsDTO(@Param("matchId") Integer matchId);
 
     @Query("SELECT sm from SalmonMatch sm WHERE sm.match.id = :matchId AND sm.coordinate IS NOT NULL AND sm.coordinate.y < 20")

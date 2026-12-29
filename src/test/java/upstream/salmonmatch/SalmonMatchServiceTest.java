@@ -1,8 +1,6 @@
 package upstream.salmonmatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,10 +22,9 @@ import upstream.coordinate.Coordinate;
 import upstream.match.Match;
 import upstream.match.Phase;
 import upstream.matchtile.MatchTileService;
+import upstream.player.Color;
 import upstream.player.Player;
 import upstream.player.PlayerService;
-import upstream.salmon.Salmon;
-import upstream.salmon.SalmonService;
 import upstream.salmonmatch.dto.SMCoordinateDTO;
 import upstream.salmonmatch.dto.SalmonMatchDTO;
 
@@ -41,14 +38,12 @@ class SalmonMatchServiceTest {
     @Mock private SalmonMatchRepository salmonMatchRepository;
     @Mock private SalmonMatchMapper salmonMatchMapper;
     @Mock private PlayerService playerService;
-    @Mock private SalmonService salmonService;
     @Mock private MatchTileService matchTileService;
     @Mock private SimpMessagingTemplate messagingTemplate;
 
     private Match match;
     private Player player;
     private SalmonMatch salmonMatch;
-    private Salmon salmon;
 
     @BeforeEach
     void setUp() {
@@ -60,19 +55,16 @@ class SalmonMatchServiceTest {
 
         player = new Player();
         player.setId(1);
+        player.setColor(Color.RED);
         player.rechargeEnergy();
         player.setMatch(match);
-
-        salmon = new Salmon();
-        salmon.setId(1);
-        salmon.setImage("salmon_2_red");
 
         salmonMatch = new SalmonMatch();
         salmonMatch.setId(1);
         salmonMatch.setPlayer(player);
         salmonMatch.setMatch(match);
         salmonMatch.setSalmonsNumber(2);
-        salmonMatch.setSalmon(salmon);
+        salmonMatch.setSalmonColor(Color.RED);
     }
 
     @Nested
@@ -97,46 +89,13 @@ class SalmonMatchServiceTest {
         @Test
         @DisplayName("Should build 4 salmon tokens with 2 salmons each for the player")
         void shouldCreate4SalmonMatchesWithPairEach() {
-            when(salmonService.findFirstByColor(any())).thenReturn(salmon);
-
             List<SalmonMatch> created = salmonMatchService.create(player);
 
             assertThat(created).hasSize(4);
             assertThat(created).allMatch(sm -> sm.getSalmonsNumber() == 2
                     && sm.getPlayer().equals(player)
-                    && sm.getMatch().equals(match));
-        }
-    }
-
-    @Nested
-    @DisplayName("Sprites: setSalmonImage")
-    class SetSalmonImageTests {
-
-        @Test
-        @DisplayName("Should update to single-salmon sprite when only one salmon remains")
-        void shouldUpdateSalmonImageWhenOneSalmonRemains() {
-            salmon.setImage("salmon_2_red");
-            salmonMatch.setSalmonsNumber(1);
-            Salmon singleSalmon = new Salmon();
-            singleSalmon.setId(6);
-            singleSalmon.setImage("salmon_1_red");
-            when(salmonService.findById(6)).thenReturn(singleSalmon);
-
-            salmonMatchService.setSalmonImage(salmonMatch);
-
-            assertThat(salmonMatch.getSalmon().getId()).isEqualTo(6);
-        }
-
-        @Test
-        @DisplayName("Should not query or update sprite if it is already a single-salmon image")
-        void shouldNotUpdateSalmonImageWhenAlreadySingle() {
-            salmon.setId(6);
-            salmon.setImage("salmon_1_red");
-            salmonMatch.setSalmonsNumber(1);
-
-            salmonMatchService.setSalmonImage(salmonMatch);
-
-            verify(salmonService, never()).findById(any());
+                    && sm.getMatch().equals(match)
+                    && sm.getSalmonColor() == player.getColor());
         }
     }
 
@@ -187,7 +146,7 @@ class SalmonMatchServiceTest {
         newSm.setSpawningNumber(1);
         Coordinate c = new Coordinate(2, 2);
         newSm.setCoordinate(c);
-        newSm.setSalmon(salmon);
+        newSm.setSalmonColor(Color.RED);
         newSm.setMatch(match);
 
         SalmonMatch result = salmonMatchService.updateEntityFields(newSm, salmonMatch);
@@ -196,7 +155,7 @@ class SalmonMatchServiceTest {
         assertThat(result.getSalmonsNumber()).isEqualTo(3);
         assertThat(result.getSpawningNumber()).isEqualTo(1);
         assertThat(result.getCoordinate()).isEqualTo(c);
-        assertThat(result.getSalmon()).isEqualTo(salmon);
+        assertThat(result.getSalmonColor()).isEqualTo(Color.RED);
         assertThat(result.getMatch()).isEqualTo(match);
     }
 }
