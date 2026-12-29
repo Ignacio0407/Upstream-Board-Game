@@ -15,7 +15,7 @@ import WebSocketManager from '../components/webSocketManager/webSocketManager.ts
 import { getTileImage, TileType } from '../interfaces/TileType.ts';
 import { Phase } from '../interfaces/Phase.ts';
 import { State } from '../interfaces/State.ts';
-import Coordinate, {toNumberOr} from '../interfaces/Coordinate.ts'
+import Coordinate, {isPlayableCoordinate, toNumberOr} from '../interfaces/Coordinate.ts'
 import { calculateValidMoves, ValidMove } from './calculateValidMoves.ts';
 import ConfirmModal from '../util/ConfirmModal.tsx';
 
@@ -94,7 +94,7 @@ export default function Game() {
     };
 
     function newMoves(updatedSalmon: SalmonMatch, nextGrid: GridCell[], newEnergy: number) {
-        if (updatedSalmon.salmonsNumber > 0) {
+        if (updatedSalmon.salmonsNumber > 0 && isPlayableCoordinate(updatedSalmon.coordinate)) {
             const nextMoves = calculateValidMoves(updatedSalmon, nextGrid, newEnergy, match.playersNumber);
             setValidMoves(nextMoves);
             if (nextMoves.length === 0 && myPlayer && myPlayer.id === match.actualPlayerId)

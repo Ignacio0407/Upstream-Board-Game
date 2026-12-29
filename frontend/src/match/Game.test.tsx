@@ -255,6 +255,41 @@ describe("Game Component", () => {
         });
     });
 
+    it("does not pass the turn when a salmon enters spawn", async () => {
+        setupFetchState({
+            match: { ...mockMatch, round: 6, phase: Phase.MOVING },
+            matchTiles: [
+                { id: 1, coordinate: { x: 1, y: 4 }, orientation: 0, capacity: 0, salmonsNumber: 1, tileType: TileType.WATER },
+                { id: 2, coordinate: { x: 1, y: 5 }, orientation: 0, capacity: 0, salmonsNumber: 0, tileType: TileType.WATER }
+            ],
+            salmons: [
+                { id: 1, playerId: 1, salmonsNumber: 1, salmonColor: "RED", coordinate: { x: 1, y: 4 } }
+            ]
+        });
+        vi.mocked(calculateValidMovesModule.calculateValidMoves)
+            .mockReturnValueOnce([{ x: 1, y: 5, energyUsed: 1, salmonLoss: 0, isJump: false } as any])
+            .mockReturnValueOnce([]);
+
+        const { container } = render(<Game />);
+        const salmonImg = await waitFor(() => {
+            const img = container.querySelector(".salmon-img");
+            if (!img) throw new Error("Rendered salmon not found");
+            return img;
+        });
+        fireEvent.click(salmonImg);
+
+        const gridItems = await waitFor(() => {
+            const items = Array.from(container.querySelectorAll(".grid-item"));
+            if (items.length === 0) throw new Error("Grid items not found");
+            return items;
+        });
+        fireEvent.click(gridItems[matchUtil.coordToIndex(1, 5)]);
+
+        await waitFor(() => {
+            expect(matchUtil.handleNoMoves).not.toHaveBeenCalled();
+        });
+    });
+
     it("batch controls (Confirm/Undo) DO NOT appear if there are no pending moves", async () => {
         setupFetchState({ match: { ...mockMatch, phase: Phase.MOVING } });
         render(<Game />);
