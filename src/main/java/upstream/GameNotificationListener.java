@@ -10,37 +10,37 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import upstream.GameService.MatchDashboardUpdatedEvent;
 import upstream.GameService.MatchStartedEvent;
-import upstream.GameService.MatchTileUpdatedEvent;
+import upstream.GameService.TileUpdatedEvent;
 import upstream.GameService.MatchUpdatedEvent;
 import upstream.GameService.PlayerUpdateEvent;
 import upstream.GameService.PlayersUpdatedEvent;
-import upstream.GameService.SalmonMatchSpawnUpdateEvent;
+import upstream.GameService.SalmonSpawnUpdateEvent;
 import upstream.GameService.TilesAndSalmonsDeltaEvent;
 import upstream.GameService.TilesAndSalmonsUpdatedEvent;
 import upstream.chat.MessageDTO;
 import upstream.chat.MessageService.MessageSentEvent;
-import upstream.matchtile.MatchTileService;
-import upstream.matchtile.dto.MatchTileDTO;
+import upstream.tile.TileService;
+import upstream.tile.dto.TileDTO;
 import upstream.player.PlayerService;
 import upstream.player.playerdto.PlayerDTO;
-import upstream.salmonmatch.SalmonMatchService;
-import upstream.salmonmatch.dto.SalmonMatchDTO;
+import upstream.salmon.SalmonService;
+import upstream.salmon.dto.SalmonDTO;
 
 @Component
 public class GameNotificationListener {
 
     private final SimpMessagingTemplate messagingTemplate;
-    private final SalmonMatchService salmonMatchService;
-    private final MatchTileService matchTileService;
+    private final SalmonService salmonService;
+    private final TileService tileService;
     private final PlayerService playerService;
 
-    private static final String SALMON_MATCHES = "salmonMatches";
-    private static final String MATCH_TILES = "matchTiles";
+    private static final String SALMONS = "salmons";
+    private static final String TILES = "tiles";
 
-    public GameNotificationListener(SimpMessagingTemplate messagingTemplate, SalmonMatchService salmonMatchService, MatchTileService matchTileService, PlayerService playerService) {
+    public GameNotificationListener(SimpMessagingTemplate messagingTemplate, SalmonService salmonService, TileService tileService, PlayerService playerService) {
         this.messagingTemplate = messagingTemplate;
-        this.salmonMatchService = salmonMatchService;
-        this.matchTileService = matchTileService;
+        this.salmonService = salmonService;
+        this.tileService = tileService;
         this.playerService = playerService;
     }
 
@@ -77,27 +77,27 @@ public class GameNotificationListener {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void handleMatchTileUpdated(MatchTileUpdatedEvent event) {
-        this.messagingTemplate.convertAndSend("/topic/tiles/place/" + event.matchTile().getMatchId(), event.matchTile());
+    public void handleTileUpdated(TileUpdatedEvent event) {
+        this.messagingTemplate.convertAndSend("/topic/tiles/place/" + event.tile().getMatchId(), event.tile());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-    public void handleSalmonMatchSpawnUpdate(SalmonMatchSpawnUpdateEvent event) {
-        this.messagingTemplate.convertAndSend("/topic/salmons/spawn/" + event.matchId(), event.salmonMatches());
+    public void handleSalmonSpawnUpdate(SalmonSpawnUpdateEvent event) {
+        this.messagingTemplate.convertAndSend("/topic/salmons/spawn/" + event.matchId(), event.salmons());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void handleTilesAndSalmonsDelta(TilesAndSalmonsDeltaEvent event) {
         this.messagingTemplate.convertAndSend(
                 "/topic/tilesAndSalmons/" + event.matchId(),
-                Map.of(MATCH_TILES, event.matchTiles(), SALMON_MATCHES, event.salmonMatches()));
+                Map.of(TILES, event.tiles(), SALMONS, event.salmons()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void handleTilesAndSalmonsUpdated(TilesAndSalmonsUpdatedEvent event) {
-        List<SalmonMatchDTO> salmonMatches = this.salmonMatchService.findAllFromMatchDTO(event.matchId());
-        List<MatchTileDTO> matchTiles = this.matchTileService.findByMatchIdAsDTO(event.matchId());
-        this.messagingTemplate.convertAndSend("/topic/tilesAndSalmonsByMatchId/" + event.matchId(), Map.of(MATCH_TILES, matchTiles, SALMON_MATCHES, salmonMatches));
+        List<SalmonDTO> salmons = this.salmonService.findAllFromMatchDTO(event.matchId());
+        List<TileDTO> tiles = this.tileService.findByMatchIdAsDTO(event.matchId());
+        this.messagingTemplate.convertAndSend("/topic/tilesAndSalmonsByMatchId/" + event.matchId(), Map.of(TILES, tiles, SALMONS, salmons));
     }
     
 }

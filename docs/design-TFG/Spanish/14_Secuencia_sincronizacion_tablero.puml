@@ -34,10 +34,10 @@ View -> WSClient: addSubscription("/topic/tiles/rotation/{matchId}")
 
 == 2. Recepción de Eventos y Renderizado ==
 
-Server -> WSClient: Mensaje STOMP: { matchTiles: [...], salmonMatches: [...] }
+Server -> WSClient: Mensaje STOMP: { tiles: [...], salmons: [...] }
 WSClient -> View: Invoca callback de suscripción
 
-View -> Utility: buildGridFromSnapshot(matchTiles, salmonMatches)
+View -> Utility: buildGridFromSnapshot(tiles, salmons)
 activate Utility
 note right of Utility
   Mapea coordenadas relativas a índices del tablero

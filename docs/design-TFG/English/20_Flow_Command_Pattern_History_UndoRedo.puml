@@ -22,7 +22,7 @@ while (Turn in progress and player performs an action?) is ([yes])
 
     if (Action type triggered?) then ([Click on valid cell: New Step])
         partition "Movement Execution (Command)" {
-            :Capture immutable snapshot of prior state:\nstructuredClone({ salmons, matchTiles, energy });
+            :Capture immutable snapshot of prior state:\nstructuredClone({ salmons, tiles, energy });
             :Push snapshot to history:\nsetHistory(prev => [...prev, snapshot]);
             :Enqueue move:\nsetPendingMoves(prev => [...prev, buildPendingMove(...)]);
             :Update local salmon position and decrement energy;
@@ -33,7 +33,7 @@ while (Turn in progress and player performs an action?) is ([yes])
         partition "Undo Last Step (Undo)" {
             if (history.length > 0) then ([yes])
                 :Retrieve last snapshot:\nlastState = history[history.length - 1];
-                :Restore in-memory state:\nsetSalmons(lastState.salmons)\nsetMatchTiles(lastState.matchTiles)\nsetMyPlayerEnergy(lastState.energy);
+                :Restore in-memory state:\nsetSalmons(lastState.salmons)\nsetTiles(lastState.tiles)\nsetMyPlayerEnergy(lastState.energy);
                 :Pop snapshot: setHistory(h => h.slice(0, -1));
                 :Dequeue move: setPendingMoves(pm => pm.slice(0, -1));
                 :Rebuild grid with restored state;
@@ -59,7 +59,7 @@ while (Turn in progress and player performs an action?) is ([yes])
         partition "Atomic Confirmation and Resilience (Rollback)" {
             if (pendingMoves.length > 0) then ([yes])
                 :Lock controls: setConfirmBatchIsSubmitting(true);
-                :Send consolidated batch to backend:\nPATCH /api/v1/salmonMatches/move-batch/{matchId};
+                :Send consolidated batch to backend:\nPATCH /api/v1/salmons/move-batch/{matchId};
                 note right
                   Single atomic HTTP request.
                   See sequence diagram:

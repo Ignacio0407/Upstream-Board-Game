@@ -13,7 +13,7 @@ export default function ColorHandler({ matchId, jwt, userId, takenColors, onColo
             if (response.ok) {
                 const createdPlayer = await response.json();
 
-                await post(buildSafeUrl('/api/v1/salmonMatches/player/', createdPlayer.id), jwt);
+                await post(buildSafeUrl('/api/v1/salmons/player/', createdPlayer.id), jwt);
 
                 onColorChanged();
             } else {

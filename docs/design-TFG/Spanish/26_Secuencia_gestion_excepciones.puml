@@ -12,13 +12,13 @@ title Manejo Centralizado de Excepciones con Spring Boot (@RestControllerAdvice)
 
 actor "Cliente (Frontend)" as Client
 participant "DispatcherServlet (Spring MVC)" as Dispatcher
-participant "SalmonMatchController" as Controller
-participant "SalmonMatchService" as ServiceLayer
+participant "SalmonController" as Controller
+participant "SalmonService" as ServiceLayer
 participant "ExceptionHandlerController (@RestControllerAdvice)" as AdviceHandler
 
 == 1. Petición y Detección de Conflicto de Negocio ==
 
-Client -> Dispatcher: PATCH /api/v1/salmonMatches/move-batch/{id}\n[Payload con movimientos no válidos]
+Client -> Dispatcher: PATCH /api/v1/salmons/move-batch/{id}\n[Payload con movimientos no válidos]
 activate Dispatcher
 
 Dispatcher -> Controller: updateCoordinateBatch(id, moves)

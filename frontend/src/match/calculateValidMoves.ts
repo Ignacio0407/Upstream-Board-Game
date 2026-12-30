@@ -1,5 +1,5 @@
-import MatchTile, {isFull} from "../interfaces/MatchTile";
-import SalmonMatch from "../interfaces/SalmonMatch";
+import Tile, {isFull} from "../interfaces/Tile";
+import Salmon from "../interfaces/Salmon";
 import { TileType } from "../interfaces/TileType";
 import { GridCell, GRID_WIDTH, coordToIndex, GRID_HEIGHT } from "./matchUtil";
 
@@ -105,7 +105,7 @@ const fromSea = (
 const fromSeaFull = (
     grid: GridCell[],
     targetX: number,
-    toTravel: MatchTile,
+    toTravel: Tile,
     toTravelType: TileType,
     energy: number,
     playersNumber: number
@@ -187,7 +187,7 @@ function fromGrid(
 };
 
 export const calculateValidMoves = (
-    salmon: SalmonMatch,
+    salmon: Salmon,
     grid: GridCell[],
     energy: number,
     playersNumber: number

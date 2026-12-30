@@ -12,8 +12,8 @@ title Historical Architecture: Synchronous Per-Step Transaction Bottleneck (REST
 
 actor "Player" as Player
 participant "React Client" as Client
-participant "SalmonMatchController" as API
-participant "SalmonMatchService" as ServiceLayer
+participant "SalmonController" as API
+participant "SalmonService" as ServiceLayer
 participant "Database (H2)" as Database
 
 note over Player, Database #FFEEDD
@@ -24,7 +24,7 @@ end note
 == Step 1: First Salmon Move (1 Energy) ==
 
 Player -> Client: Moves salmon to adjacent cell
-Client -> API: POST /api/v1/salmonMatches/move (Step 1)
+Client -> API: POST /api/v1/salmons/move (Step 1)
 activate API
 API -> ServiceLayer: moveSalmon(salmonId, coord)
 activate ServiceLayer
@@ -39,7 +39,7 @@ deactivate API
 == Step 2: Second Salmon Move (1 Energy) ==
 
 Player -> Client: Moves salmon to next cell
-Client -> API: POST /api/v1/salmonMatches/move (Step 2)
+Client -> API: POST /api/v1/salmons/move (Step 2)
 activate API
 API -> ServiceLayer: moveSalmon(salmonId, coord)
 activate ServiceLayer

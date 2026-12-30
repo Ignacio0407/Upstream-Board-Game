@@ -16,11 +16,11 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import upstream.GameService.MatchDashboardUpdatedEvent;
 import upstream.GameService.MatchStartedEvent;
-import upstream.GameService.MatchTileUpdatedEvent;
+import upstream.GameService.TileUpdatedEvent;
 import upstream.GameService.MatchUpdatedEvent;
 import upstream.GameService.PlayerUpdateEvent;
 import upstream.GameService.PlayersUpdatedEvent;
-import upstream.GameService.SalmonMatchSpawnUpdateEvent;
+import upstream.GameService.SalmonSpawnUpdateEvent;
 import upstream.GameService.TilesAndSalmonsDeltaEvent;
 import upstream.GameService.TilesAndSalmonsUpdatedEvent;
 import upstream.chat.MessageDTO;
@@ -28,13 +28,13 @@ import upstream.chat.MessageService.MessageSentEvent;
 import upstream.match.State;
 import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
-import upstream.matchtile.MatchTileService;
-import upstream.matchtile.dto.MatchTileDTO;
+import upstream.tile.TileService;
+import upstream.tile.dto.TileDTO;
 import upstream.player.PlayerService;
 import upstream.player.playerdto.LobbyPlayerDTO;
 import upstream.player.playerdto.PlayerDTO;
-import upstream.salmonmatch.SalmonMatchService;
-import upstream.salmonmatch.dto.SalmonMatchDTO;
+import upstream.salmon.SalmonService;
+import upstream.salmon.dto.SalmonDTO;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Game Notification Listener Tests")
@@ -44,10 +44,10 @@ class GameNotificationListenerTest {
     private SimpMessagingTemplate messagingTemplate;
 
     @Mock
-    private SalmonMatchService salmonMatchService;
+    private SalmonService salmonService;
 
     @Mock
-    private MatchTileService matchTileService;
+    private TileService tileService;
 
     @Mock
     private PlayerService playerService;
@@ -120,21 +120,21 @@ class GameNotificationListenerTest {
 
     @Test
     @DisplayName("Should broadcast placed tile to tile placement topic")
-    void shouldHandleMatchTileUpdated() {
-        MatchTileDTO tileDto = new MatchTileDTO();
+    void shouldHandleTileUpdated() {
+        TileDTO tileDto = new TileDTO();
         tileDto.setMatchId(11);
 
-        listener.handleMatchTileUpdated(new MatchTileUpdatedEvent(tileDto));
+        listener.handleTileUpdated(new TileUpdatedEvent(tileDto));
 
         verify(messagingTemplate).convertAndSend("/topic/tiles/place/11", tileDto);
     }
 
     @Test
     @DisplayName("Should broadcast salmon spawn update")
-    void shouldHandleSalmonMatchSpawnUpdate() {
-        List<SalmonMatchDTO> spawns = List.of(new SalmonMatchDTO());
+    void shouldHandleSalmonSpawnUpdate() {
+        List<SalmonDTO> spawns = List.of(new SalmonDTO());
 
-        listener.handleSalmonMatchSpawnUpdate(new SalmonMatchSpawnUpdateEvent(4, spawns));
+        listener.handleSalmonSpawnUpdate(new SalmonSpawnUpdateEvent(4, spawns));
 
         verify(messagingTemplate).convertAndSend("/topic/salmons/spawn/4", spawns);
     }
@@ -142,28 +142,28 @@ class GameNotificationListenerTest {
     @Test
     @DisplayName("Should broadcast tiles and salmons delta map")
     void shouldHandleTilesAndSalmonsDelta() {
-        List<MatchTileDTO> tiles = List.of(new MatchTileDTO());
-        List<SalmonMatchDTO> salmons = List.of(new SalmonMatchDTO());
+        List<TileDTO> tiles = List.of(new TileDTO());
+        List<SalmonDTO> salmons = List.of(new SalmonDTO());
 
         listener.handleTilesAndSalmonsDelta(new TilesAndSalmonsDeltaEvent(1, tiles, salmons));
 
         verify(messagingTemplate).convertAndSend(
                 "/topic/tilesAndSalmons/1",
-                Map.of("matchTiles", tiles, "salmonMatches", salmons));
+                Map.of("tiles", tiles, "salmons", salmons));
     }
 
     @Test
     @DisplayName("Should fetch full board state and broadcast tiles and salmons update")
     void shouldHandleTilesAndSalmonsUpdated() {
-        List<SalmonMatchDTO> salmons = List.of(new SalmonMatchDTO());
-        List<MatchTileDTO> tiles = List.of(new MatchTileDTO());
-        when(salmonMatchService.findAllFromMatchDTO(1)).thenReturn(salmons);
-        when(matchTileService.findByMatchIdAsDTO(1)).thenReturn(tiles);
+        List<SalmonDTO> salmons = List.of(new SalmonDTO());
+        List<TileDTO> tiles = List.of(new TileDTO());
+        when(salmonService.findAllFromMatchDTO(1)).thenReturn(salmons);
+        when(tileService.findByMatchIdAsDTO(1)).thenReturn(tiles);
 
         listener.handleTilesAndSalmonsUpdated(new TilesAndSalmonsUpdatedEvent(1));
 
         verify(messagingTemplate).convertAndSend(
                 "/topic/tilesAndSalmonsByMatchId/1",
-                Map.of("matchTiles", tiles, "salmonMatches", salmons));
+                Map.of("tiles", tiles, "salmons", salmons));
     }
 }

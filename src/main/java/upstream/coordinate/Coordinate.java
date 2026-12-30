@@ -1,7 +1,7 @@
 package upstream.coordinate;
 
 import upstream.exceptions.NotValidMoveException;
-import upstream.matchtile.MatchTile.Direction;
+import upstream.tile.Tile.Direction;
 import upstream.validation.ValidNumber;
 import jakarta.persistence.Embeddable;
 

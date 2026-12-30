@@ -12,9 +12,9 @@ title Fase de Losetas (Phase.TILES): Rotación en Tiempo Real y Colocación en e
 
 actor "Jugador Actual" as Player
 participant "Game.tsx" as View
-participant "MatchTileController" as Controller
-participant "MatchTileService" as ServiceLayer
-participant "MatchTileRepository" as Repository
+participant "TileController" as Controller
+participant "TileService" as ServiceLayer
+participant "TileRepository" as Repository
 participant "SimpMessagingTemplate" as StompBroker
 participant "Otros Jugadores" as RemoteClients
 
@@ -23,10 +23,10 @@ participant "Otros Jugadores" as RemoteClients
 Player -> View: Selecciona siguiente loseta del mazo de pendientes
 alt La loseta seleccionada admite orientación (Oso o Salto de agua)
     Player -> View: Pulsa "Rotate Tile"
-    View -> Controller: PATCH /api/v1/matchTiles/{id}/rotate\n[Payload: RotateMatchTileRequest { orientation }]
+    View -> Controller: PATCH /api/v1/tiles/{id}/rotate\n[Payload: RotateTileRequest { orientation }]
     activate Controller
     
-    Controller -> ServiceLayer: broadcastMatchTileRotation(id, orientation)
+    Controller -> ServiceLayer: broadcastTileRotation(id, orientation)
     activate ServiceLayer
     
     ServiceLayer -> StompBroker: convertAndSend("/topic/tiles/rotation/" + matchId, updatedTile)
@@ -42,7 +42,7 @@ end
 == 2. Colocación de Loseta en el Río ==
 
 Player -> View: Clic en celda válida del tablero (coordenadas X, Y)
-View -> Controller: PATCH /api/v1/matchTiles/{id}\n[Payload: PlaceTileRequest { coordinate, orientation }]
+View -> Controller: PATCH /api/v1/tiles/{id}\n[Payload: PlaceTileRequest { coordinate, orientation }]
 activate Controller
 
 Controller -> ServiceLayer: updateCoordinate(id, request)
@@ -54,15 +54,15 @@ note right
   a la franja navegable autorizada para la ronda activa.
 end note
 
-ServiceLayer -> Repository: save(matchTile)
+ServiceLayer -> Repository: save(tile)
 activate Repository
-Repository --> ServiceLayer: MatchTile persistido
+Repository --> ServiceLayer: Tile persistido
 deactivate Repository
 
 ServiceLayer -> StompBroker: convertAndSend("/topic/tiles/place/" + matchId, tileDTO)
 deactivate ServiceLayer
 
-Controller --> View: 200 OK [MatchTileDTO]
+Controller --> View: 200 OK [TileDTO]
 deactivate Controller
 
 == 3. Actualización Reactiva de Tableros ==

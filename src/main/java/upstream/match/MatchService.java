@@ -17,7 +17,7 @@ import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.Player;
-import upstream.salmonmatch.SalmonMatch;
+import upstream.salmon.Salmon;
 import upstream.user.User;
 
 @Service
@@ -113,7 +113,7 @@ public class MatchService extends BaseServiceWithDTO<Match, MatchDTO, Integer>{
         return match;
     }
 
-    public void findWinner (Match match, List<Player> players, Map<Player, List<SalmonMatch>> playerSalmonsInSpawn) {
+    public void findWinner (Match match, List<Player> players, Map<Player, List<Salmon>> playerSalmonsInSpawn) {
         if (players == null || players.isEmpty()) return;
 
         Comparator<Player> winnerComparator = (p1, p2) -> {
@@ -124,8 +124,8 @@ public class MatchService extends BaseServiceWithDTO<Match, MatchDTO, Integer>{
                 return Integer.compare(points1, points2);
             }
 
-            List<SalmonMatch> salmons1 = playerSalmonsInSpawn.getOrDefault(p1, Collections.emptyList());
-            List<SalmonMatch> salmons2 = playerSalmonsInSpawn.getOrDefault(p2, Collections.emptyList());
+            List<Salmon> salmons1 = playerSalmonsInSpawn.getOrDefault(p1, Collections.emptyList());
+            List<Salmon> salmons2 = playerSalmonsInSpawn.getOrDefault(p2, Collections.emptyList());
 
             // 2. Tie-breaker 1: Highest number of surviving salmons in spawn
             int totalSalmons1 = salmons1.stream().mapToInt(s -> s.getSalmonsNumber() != null ? s.getSalmonsNumber() : 0).sum();

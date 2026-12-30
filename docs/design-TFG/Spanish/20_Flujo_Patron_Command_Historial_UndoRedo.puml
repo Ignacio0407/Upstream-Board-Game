@@ -22,7 +22,7 @@ while (¿Turno en curso y jugador realiza una acción?) is ([sí])
 
     if (¿Tipo de acción disparada?) then ([Clic en casilla válida: Nuevo Paso])
         partition "Ejecución de Movimiento (Command)" {
-            :Capturar snapshot inmutable del estado previo:\nstructuredClone({ salmons, matchTiles, energy });
+            :Capturar snapshot inmutable del estado previo:\nstructuredClone({ salmons, tiles, energy });
             :Apilar snapshot en historial:\nsetHistory(prev => [...prev, snapshot]);
             :Encolar movimiento:\nsetPendingMoves(prev => [...prev, buildPendingMove(...)]);
             :Actualizar posición local de salmón y decrementar energía;
@@ -33,7 +33,7 @@ while (¿Turno en curso y jugador realiza una acción?) is ([sí])
         partition "Deshacer Último Paso (Undo)" {
             if (history.length > 0) then ([sí])
                 :Obtener último snapshot:\nlastState = history[history.length - 1];
-                :Restaurar estado en memoria:\nsetSalmons(lastState.salmons)\nsetMatchTiles(lastState.matchTiles)\nsetMyPlayerEnergy(lastState.energy);
+                :Restaurar estado en memoria:\nsetSalmons(lastState.salmons)\nsetTiles(lastState.tiles)\nsetMyPlayerEnergy(lastState.energy);
                 :Desapilar snapshot: setHistory(h => h.slice(0, -1));
                 :Desencolar movimiento: setPendingMoves(pm => pm.slice(0, -1));
                 :Reconstruir cuadrícula con el estado restituido;
@@ -59,7 +59,7 @@ while (¿Turno en curso y jugador realiza una acción?) is ([sí])
         partition "Confirmación Atómica y Resiliencia (Rollback)" {
             if (pendingMoves.length > 0) then ([sí])
                 :Bloquear controles: setConfirmBatchIsSubmitting(true);
-                :Enviar lote consolidado al backend:\nPATCH /api/v1/salmonMatches/move-batch/{matchId};
+                :Enviar lote consolidado al backend:\nPATCH /api/v1/salmons/move-batch/{matchId};
                 note right
                   Petición HTTP atómica única.
                   Véase diagrama de secuencia:

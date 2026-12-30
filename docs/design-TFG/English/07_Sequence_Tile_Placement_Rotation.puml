@@ -12,9 +12,9 @@ title Tile Phase (Phase.TILES): Real-Time Rotation and Board Placement
 
 actor "Current Player" as Player
 participant "Game.tsx" as View
-participant "MatchTileController" as Controller
-participant "MatchTileService" as ServiceLayer
-participant "MatchTileRepository" as Repository
+participant "TileController" as Controller
+participant "TileService" as ServiceLayer
+participant "TileRepository" as Repository
 participant "SimpMessagingTemplate" as StompBroker
 participant "Other Players" as RemoteClients
 
@@ -23,10 +23,10 @@ participant "Other Players" as RemoteClients
 Player -> View: Selects next tile from pending deck
 alt Selected tile supports orientation (Bear or Waterfall/Jump)
     Player -> View: Clicks "Rotate Tile"
-    View -> Controller: PATCH /api/v1/matchTiles/{id}/rotate\n[Payload: RotateMatchTileRequest { orientation }]
+    View -> Controller: PATCH /api/v1/tiles/{id}/rotate\n[Payload: RotateTileRequest { orientation }]
     activate Controller
     
-    Controller -> ServiceLayer: broadcastMatchTileRotation(id, orientation)
+    Controller -> ServiceLayer: broadcastTileRotation(id, orientation)
     activate ServiceLayer
     
     ServiceLayer -> StompBroker: convertAndSend("/topic/tiles/rotation/" + matchId, updatedTile)
@@ -42,7 +42,7 @@ end
 == 2. Tile Placement on the River ==
 
 Player -> View: Click on valid board cell (coordinates X, Y)
-View -> Controller: PATCH /api/v1/matchTiles/{id}\n[Payload: PlaceTileRequest { coordinate, orientation }]
+View -> Controller: PATCH /api/v1/tiles/{id}\n[Payload: PlaceTileRequest { coordinate, orientation }]
 activate Controller
 
 Controller -> ServiceLayer: updateCoordinate(id, request)
@@ -54,15 +54,15 @@ note right
   to the authorized navigable band for the active round.
 end note
 
-ServiceLayer -> Repository: save(matchTile)
+ServiceLayer -> Repository: save(tile)
 activate Repository
-Repository --> ServiceLayer: Persisted MatchTile
+Repository --> ServiceLayer: Persisted Tile
 deactivate Repository
 
 ServiceLayer -> StompBroker: convertAndSend("/topic/tiles/place/" + matchId, tileDTO)
 deactivate ServiceLayer
 
-Controller --> View: 200 OK [MatchTileDTO]
+Controller --> View: 200 OK [TileDTO]
 deactivate Controller
 
 == 3. Reactive Board Update ==

@@ -89,22 +89,14 @@ class Player extends BaseEntity {
 }
 
 class Salmon extends BaseEntity {
-    - Color color
-    - String image
-}
-
-class Tile extends BaseEntity {
-    - String image
-    - TileType type
-}
-
-class SalmonMatch extends BaseEntity {
+    - Color salmonColor
     - Integer salmonsNumber
     - Integer spawningNumber
     - Coordinate coordinate
 }
 
-class MatchTile extends BaseEntity {
+class Tile extends BaseEntity {
+    - TileType tileType
     - Integer capacity
     - Integer orientation
     - Integer salmonsNumber
@@ -119,22 +111,19 @@ class Message extends BaseEntity {
 
 ' Domain Relationships
 Match "1" *-- "2..5" Player : players
-Match "1" *-- "*" MatchTile : game
-Match "1" *-- "*" SalmonMatch : game
+Match "1" *-- "*" Tile : game
+Match "1" *-- "*" Salmon : game
 Match "1" -- "0..1" Player : initialPlayer
 Match "1" -- "0..1" Player : actualPlayer
 Match "*" -- "1" User : matchCreator
 
 User "1" -- "1" Authority : authority
 Player "*" -- "1" User : userPlayer
-Player "1" -- "*" SalmonMatch : owner
+Player "1" -- "*" Salmon : owner
 Player "1" -- "*" Message : author
 
-SalmonMatch "*" -- "1" Salmon : salmonDefinition
-MatchTile "*" -- "1" Tile : tileDefinition
-
-SalmonMatch *-- "0..1" Coordinate : coordinate
-MatchTile *-- "0..1" Coordinate : coordinate
+Salmon *-- "0..1" Coordinate : coordinate
+Tile *-- "0..1" Coordinate : coordinate
 Message "*" -- "1" Match : match
 
 note bottom of Match
@@ -143,7 +132,7 @@ note bottom of Match
   coordinate the turn order in each round.
 end note
 
-note right of SalmonMatch
+note right of Salmon
   Represents the dynamic state of each group
   of salmon (sea, river, or spawning).
 end note

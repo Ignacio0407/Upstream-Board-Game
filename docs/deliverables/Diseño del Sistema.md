@@ -379,7 +379,7 @@ public class PartidaCasilla extends BaseEntity {
 #### Estado del código refactorizado
 
 ``` java
-public class MatchTile extends BaseEntity {
+public class Tile extends BaseEntity {
 
     Integer capacity;
 

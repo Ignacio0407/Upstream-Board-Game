@@ -12,8 +12,8 @@ title Arquitectura Histórica: Cuello de Botella de Transacciones Síncronas Per
 
 actor "Jugador" as Player
 participant "Cliente React" as Client
-participant "SalmonMatchController" as API
-participant "SalmonMatchService" as ServiceLayer
+participant "SalmonController" as API
+participant "SalmonService" as ServiceLayer
 participant "Base de Datos (H2)" as Database
 
 note over Player, Database #FFEEDD
@@ -24,7 +24,7 @@ end note
 == Paso 1: Primer Movimiento de Salmón (1 Energía) ==
 
 Player -> Client: Mueve salmón a casilla adyacente
-Client -> API: POST /api/v1/salmonMatches/move (Paso 1)
+Client -> API: POST /api/v1/salmons/move (Paso 1)
 activate API
 API -> ServiceLayer: moveSalmon(salmonId, coord)
 activate ServiceLayer
@@ -39,7 +39,7 @@ deactivate API
 == Paso 2: Segundo Movimiento de Salmón (1 Energía) ==
 
 Player -> Client: Mueve salmón a siguiente casilla
-Client -> API: POST /api/v1/salmonMatches/move (Paso 2)
+Client -> API: POST /api/v1/salmons/move (Paso 2)
 activate API
 API -> ServiceLayer: moveSalmon(salmonId, coord)
 activate ServiceLayer

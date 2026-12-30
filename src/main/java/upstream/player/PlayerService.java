@@ -10,7 +10,7 @@ import upstream.match.Match;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.playerdto.PlayerDTO;
 import upstream.player.playerdto.LobbyPlayerDTO;
-import upstream.salmonmatch.dto.SMCoordinateDTO;
+import upstream.salmon.dto.SalmonCoordinateDTO;
 import upstream.user.User;
 
 @Service
@@ -140,12 +140,12 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
     }
 
     @Transactional
-    public Boolean checkPlayerFinished(List<SMCoordinateDTO> salmons) {
+    public Boolean checkPlayerFinished(List<SalmonCoordinateDTO> salmons) {
         return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.getCoordinate() != null && s.isOnSpawn());
     }
 
     @Transactional
-    public Boolean checkPlayerIsDead(List<SMCoordinateDTO> salmons) {
+    public Boolean checkPlayerIsDead(List<SalmonCoordinateDTO> salmons) {
         return salmons.isEmpty();
     }
 

@@ -31,7 +31,7 @@ describe("ColorHandler Component", () => {
     });
 
     it("Positive Case: Calls both APIs sequentially and executes onColorChanged", async () => {
-        // Setup the first call (create player) and the second (salmonMatch)
+        // Setup the first call (create player) and the second (salmon)
         (post as Mock)
             .mockResolvedValueOnce({
                 ok: true,
@@ -56,8 +56,8 @@ describe("ColorHandler Component", () => {
         await waitFor(() => {
             expect(post).toHaveBeenNthCalledWith(1, `/api/v1/players/match/${mockMatchId}`, mockJwt, { color: "RED", user: mockUserId });
             
-            expect(buildSafeUrl).toHaveBeenCalledWith('/api/v1/salmonMatches/player/', 42);
-            expect(post).toHaveBeenNthCalledWith(2, '/api/v1/salmonMatches/player/42', mockJwt);
+            expect(buildSafeUrl).toHaveBeenCalledWith('/api/v1/salmons/player/', 42);
+            expect(post).toHaveBeenNthCalledWith(2, '/api/v1/salmons/player/42', mockJwt);
             
             // 3. Verify the final callback is invoked
             expect(onColorChangedMock).toHaveBeenCalledTimes(1);
@@ -114,7 +114,7 @@ describe("ColorHandler Component", () => {
         consoleSpy.mockRestore();
     });
 
-    it("Edge Case: Fails on the second request (salmonMatch) and safely enters the catch block", async () => {
+    it("Edge Case: Fails on the second request (salmon) and safely enters the catch block", async () => {
         const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         const secondApiError = new Error("Internal Server Error on Salmon Match");
 

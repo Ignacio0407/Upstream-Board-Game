@@ -25,7 +25,7 @@ import upstream.match.dto.CreateMatchRequest;
 import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
 import upstream.player.Player;
-import upstream.salmonmatch.SalmonMatch;
+import upstream.salmon.Salmon;
 import upstream.user.User;
 
 @ExtendWith(MockitoExtension.class)
@@ -80,8 +80,8 @@ class MatchServiceTest {
         match.setFinalScoreCalculated(false);
     }
 
-    private SalmonMatch spawn(Player player, int y, int salmonsNumber) {
-        SalmonMatch salmon = new SalmonMatch();
+    private Salmon spawn(Player player, int y, int salmonsNumber) {
+        Salmon salmon = new Salmon();
         salmon.setPlayer(player);
         salmon.setSalmonsNumber(salmonsNumber);
         salmon.setCoordinate(new Coordinate(1, y));
@@ -232,9 +232,9 @@ class MatchServiceTest {
     void findWinnerShouldUseSurvivingSalmonCount() {
         player1.setPoints(10);
         player2.setPoints(10);
-        SalmonMatch player1Salmon = spawn(player1, 23, 1);
-        SalmonMatch player2Salmon1 = spawn(player2, 23, 1);
-        SalmonMatch player2Salmon2 = spawn(player2, 24, 1);
+        Salmon player1Salmon = spawn(player1, 23, 1);
+        Salmon player2Salmon1 = spawn(player2, 23, 1);
+        Salmon player2Salmon2 = spawn(player2, 24, 1);
 
         matchService.findWinner(match, List.of(player1, player2),
                 Map.of(player1, List.of(player1Salmon),
@@ -249,9 +249,9 @@ class MatchServiceTest {
     void findWinnerShouldUseSalmonTokenCount() {
         player1.setPoints(10);
         player2.setPoints(10);
-        SalmonMatch player1Salmon = spawn(player1, 23, 2);
-        SalmonMatch player2Salmon1 = spawn(player2, 23, 1);
-        SalmonMatch player2Salmon2 = spawn(player2, 24, 1);
+        Salmon player1Salmon = spawn(player1, 23, 2);
+        Salmon player2Salmon1 = spawn(player2, 23, 1);
+        Salmon player2Salmon2 = spawn(player2, 24, 1);
 
         matchService.findWinner(match, List.of(player1, player2),
                 Map.of(player1, List.of(player1Salmon),
@@ -266,8 +266,8 @@ class MatchServiceTest {
     void findWinnerShouldUseFurthestPosition() {
         player1.setPoints(10);
         player2.setPoints(10);
-        SalmonMatch player1Salmon = spawn(player1, 25, 1);
-        SalmonMatch player2Salmon = spawn(player2, 24, 1);
+        Salmon player1Salmon = spawn(player1, 25, 1);
+        Salmon player2Salmon = spawn(player2, 24, 1);
 
         matchService.findWinner(match, List.of(player1, player2),
                 Map.of(player1, List.of(player1Salmon),
@@ -284,8 +284,8 @@ class MatchServiceTest {
         match.setInitialPlayer(player1);
         player1.setPoints(10);
         player2.setPoints(10);
-        SalmonMatch player1Salmon = spawn(player1, 23, 1);
-        SalmonMatch player2Salmon = spawn(player2, 23, 1);
+        Salmon player1Salmon = spawn(player1, 23, 1);
+        Salmon player2Salmon = spawn(player2, 23, 1);
 
         matchService.findWinner(match, List.of(player1, player2),
                 Map.of(player1, List.of(player1Salmon),

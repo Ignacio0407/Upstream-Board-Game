@@ -15,7 +15,7 @@ actor "Jugador 2 (Invitado)" as Guest
 participant "Lobby.tsx (Frontend)" as Client
 participant "ColorHandler (Modal)" as ColorPicker
 participant "PlayerRestController" as PlayerAPI
-participant "SalmonMatchController" as SalmonAPI
+participant "SalmonController" as SalmonAPI
 participant "MatchRestController" as MatchAPI
 participant "PlayerService" as PlayerService
 participant "MatchService" as MatchService
@@ -49,7 +49,7 @@ deactivate PlayerService
 PlayerAPI --> ColorPicker: 201 Created [LobbyPlayerDTO]
 deactivate PlayerAPI
 
-ColorPicker -> SalmonAPI: POST /api/v1/salmonMatches/player/{createdPlayerId}
+ColorPicker -> SalmonAPI: POST /api/v1/salmons/player/{createdPlayerId}
 activate SalmonAPI
 SalmonAPI -> SalmonAPI: Inicializar salmones del jugador en el mar
 SalmonAPI --> ColorPicker: 201 Created

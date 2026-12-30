@@ -29,7 +29,7 @@ import upstream.player.PlayerService.CreatePlayerTuple;
 import upstream.player.PlayerService.NextPlayerResult;
 import upstream.player.playerdto.LobbyPlayerDTO;
 import upstream.player.playerdto.PlayerDTO;
-import upstream.salmonmatch.dto.SMCoordinateDTO;
+import upstream.salmon.dto.SalmonCoordinateDTO;
 import upstream.user.User;
 
 @ExtendWith(MockitoExtension.class)
@@ -109,9 +109,9 @@ class PlayerServiceTest {
 
     @Test
     void shouldReturnTrueWhenAllSalmonsInSpawn() {
-        List<SMCoordinateDTO> salmons = List.of(
-                new SMCoordinateDTO(new Coordinate(1, 21)),
-                new SMCoordinateDTO(new Coordinate(2, 23))
+        List<SalmonCoordinateDTO> salmons = List.of(
+                new SalmonCoordinateDTO(new Coordinate(1, 21)),
+                new SalmonCoordinateDTO(new Coordinate(2, 23))
         );
 
         assertThat(playerService.checkPlayerFinished(salmons)).isTrue();
@@ -119,9 +119,9 @@ class PlayerServiceTest {
 
     @Test
     void shouldReturnFalseWhenSomeSalmonsStillInRiver() {
-        List<SMCoordinateDTO> salmons = List.of(
-                new SMCoordinateDTO(new Coordinate(1, 21)),
-                new SMCoordinateDTO(new Coordinate(1, 10))
+        List<SalmonCoordinateDTO> salmons = List.of(
+                new SalmonCoordinateDTO(new Coordinate(1, 21)),
+                new SalmonCoordinateDTO(new Coordinate(1, 10))
         );
 
         assertThat(playerService.checkPlayerFinished(salmons)).isFalse();
@@ -141,8 +141,8 @@ class PlayerServiceTest {
 
     @Test
     void shouldReturnFalseWhenSalmonsRemain() {
-        List<SMCoordinateDTO> salmons = List.of(
-                new SMCoordinateDTO(new Coordinate(1, 10))
+        List<SalmonCoordinateDTO> salmons = List.of(
+                new SalmonCoordinateDTO(new Coordinate(1, 10))
         );
 
         assertThat(playerService.checkPlayerIsDead(salmons)).isFalse();

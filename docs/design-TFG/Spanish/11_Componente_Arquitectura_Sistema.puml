@@ -29,7 +29,7 @@ package "Backend (Spring Boot 3 + Java 17)" #F1F8E9 {
     
     package "Capa de Servicios de Negocio" #A5D6A7 {
         component "MatchService" as MatchService
-        component "SalmonMatchService" as SalmonService
+        component "SalmonService" as SalmonService
         component "AchievementService" as AchievementService
         component "SimpMessagingTemplate" as StompTemplate
     }

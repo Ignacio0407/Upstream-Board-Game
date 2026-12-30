@@ -29,7 +29,7 @@ Se diseñó e implementó un **mini-framework de persistencia y lógica base gen
 
 2. **Desacoplamiento Estricto con DTOs y Mappers:**
    * Eliminación definitiva de todos los serializadores artesanales de Jackson.
-   * Creación de DTOs planos y estructurados (`DashboardMatchDTO`, `SalmonMatchDTO`, `MatchTileDTO`) que aíslan las entidades JPA de la capa de presentación.
+   * Creación de DTOs planos y estructurados (`DashboardMatchDTO`, `SalmonDTO`, `TileDTO`) que aíslan las entidades JPA de la capa de presentación.
    * Implementación del patrón Mapper (`EntityMapper`) para transformaciones predecibles, seguras y libres de bucles circulares.
 
 3. **Simplificación del Modelo de Dominio:**

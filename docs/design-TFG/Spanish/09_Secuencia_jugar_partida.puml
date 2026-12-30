@@ -12,8 +12,8 @@ title Secuencia de Turno de Juego: Ejecución de Movimiento y Sincronización en
 
 actor "Jugador Actual" as Player
 participant "Frontend (React)" as Client
-participant "SalmonMatchController" as Controller
-participant "SalmonMatchService" as SalmonService
+participant "SalmonController" as Controller
+participant "SalmonService" as SalmonService
 participant "MatchRestController" as MatchController
 participant "MatchService" as MatchService
 participant "Persistencia (JPA Repositories)" as Repositories
@@ -28,7 +28,7 @@ Player -> Client: Confirma fin de turno
 
 == 2. Envío y Procesamiento Atómico ==
 
-Client -> Controller: PATCH /api/v1/salmonMatches/move-batch/{matchId}\n[Payload: List<MoveRequest>]
+Client -> Controller: PATCH /api/v1/salmons/move-batch/{matchId}\n[Payload: List<MoveRequest>]
 activate Controller
 
 Controller -> SalmonService: updateCoordinateBatch(matchId, moves)
@@ -46,8 +46,8 @@ end
 == 3. Persistencia Atómica ==
 
 SalmonService -> Repositories: playerRepository.save(player)
-SalmonService -> Repositories: salmonMatchRepository.saveAll(salmons)
-SalmonService -> Repositories: matchTileRepository.saveAll(matchTiles)
+SalmonService -> Repositories: salmonRepository.saveAll(salmons)
+SalmonService -> Repositories: tileRepository.saveAll(tiles)
 
 == 4. Difusión STOMP y Sincronización Reactiva ==
 
@@ -60,11 +60,11 @@ deactivate SalmonService
 Controller --> Client: 200 OK
 deactivate Controller
 
-Broker -> Client: Frame STOMP { matchTiles, salmonMatches }
-Broker -> RemoteClients: Frame STOMP { matchTiles, salmonMatches }
+Broker -> Client: Frame STOMP { tiles, salmons }
+Broker -> RemoteClients: Frame STOMP { tiles, salmons }
 
-Client -> Client: buildGridFromSnapshot(matchTiles, salmonMatches)
-RemoteClients -> RemoteClients: buildGridFromSnapshot(matchTiles, salmonMatches)
+Client -> Client: buildGridFromSnapshot(tiles, salmons)
+RemoteClients -> RemoteClients: buildGridFromSnapshot(tiles, salmons)
 
 == 5. Conclusión de Turno o Cambio de Fase ==
 

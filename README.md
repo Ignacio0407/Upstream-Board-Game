@@ -186,8 +186,8 @@ A continuación se detallan las mejoras y reingenierías técnicas aplicadas al 
 * **Transición de Tooling (Vite + Vitest):**
   - Sustitución de *Create React App* (CRA) y *Jest* por **Vite** y **Vitest**, multiplicando la velocidad de arranque, compilación y ejecución de tests en memoria.
 * **Refactorización hacia Arquitectura Limpia:**
-  - Desacoplamiento de la lógica de negocio que residía en los controladores, trasladándola íntegramente a la capa de servicios (`MatchService`, `SalmonMatchService`, `MatchTileService`, etc.).
-  - Reemplazo de serializadores y deserializadores manuales propensos a bucles de recursión infinita por **Proyecciones y DTOs bien tipados** (`DashboardMatchDTO`, `SalmonMatchDTO`, `MatchTileDTO`).
+  - Desacoplamiento de la lógica de negocio que residía en los controladores, trasladándola íntegramente a la capa de servicios (`MatchService`, `SalmonService`, `TileService`, etc.).
+  - Reemplazo de serializadores y deserializadores manuales propensos a bucles de recursión infinita por **Proyecciones y DTOs bien tipados** (`DashboardMatchDTO`, `SalmonDTO`, `TileDTO`).
 * **Auditoría y Resolución Integral en SonarQube:**
   - Erradicación de errores críticos: **0 problemas de fiabilidad (*Reliability*) y seguridad (*Security*)** restantes en el backend y en el frontend.
   - Reducción drástica de incidencias de mantenibilidad: de más de 120 *code smells* heredados a solo 9 issues.
@@ -207,7 +207,7 @@ A continuación se detallan las mejoras y reingenierías técnicas aplicadas al 
 * **Mecanismo Defensivo "Do Not Hack My App":**
   - Detección de manipulaciones ilícitas en el cliente y navegación forzada a la vista `/do-not-hack-my-app` ante discrepancias en IDs o accesos no autorizados.
 * **Seguridad en Entrada de Datos y Configuración:**
-  - Validación defensiva de datos mediante `@ValidNumber` y restricciones de coordenadas en `Coordinate`, `SalmonMatch` y `MatchTile`.
+  - Validación defensiva de datos mediante `@ValidNumber` y restricciones de coordenadas en `Coordinate`, `Salmon` y `Tile`.
   - Codificación segura de parámetros en URIs para evitar inyecciones.
   - Sustitución de credenciales en texto plano por variables de entorno protegidas (`NGROK_AUTH_TOKEN`).
 
@@ -219,11 +219,11 @@ A continuación se detallan las mejoras y reingenierías técnicas aplicadas al 
   - Se sustituyó por completo por una **arquitectura reactiva 100% orientada a eventos** gestionada por `WebSocketManager`, reduciendo las peticiones periódicas en segundo plano a cero.
 * **Paradigma de Movimiento por Lotes (*Batch Movement*):**
   - Reemplazo del paradigma anterior paso a paso (que emitía una petición síncrona REST `POST /move` y una transacción en base de datos por cada punto de energía consumido) por un procesamiento atómico consolidado.
-  - La nueva operativa agrupa toda la secuencia del turno en una única llamada REST (`PATCH /api/v1/salmonMatches/move-batch/{matchId}`), disminuyendo drásticamente el número de conexiones cliente-servidor y garantizando atomicidad en la persistencia.
+  - La nueva operativa agrupa toda la secuencia del turno en una única llamada REST (`PATCH /api/v1/salmons/move-batch/{matchId}`), disminuyendo drásticamente el número de conexiones cliente-servidor y garantizando atomicidad en la persistencia.
 * **Predicción en el Cliente (*Client-Side Prediction & Ghost UI*):**
   - Renderizado instantáneo de trayectorias y salmones fantasma en el frontend mediante `calculateValidMoves.ts` y actualización de estado optimista, proporcionando respuesta visual sin latencia percibida por el usuario y con mecanismo de reversión (*rollback*) ante discrepancias.
 * **Minimización de Payloads en Red:**
-  - Introducción de DTOs ligeros (`DashboardMatchDTO`, `MatchTileDTO`, `SalmonMatchDTO`) que devuelven únicamente los campos indispensables para el renderizado.
+  - Introducción de DTOs ligeros (`DashboardMatchDTO`, `TileDTO`, `SalmonDTO`) que devuelven únicamente los campos indispensables para el renderizado.
   - Métodos de creación y mutación redefinidos con retorno `void` donde el estado se propaga a través de WebSockets, recortando el tamaño de las respuestas HTTP a mínimos bytes.
 * **Multiplexación con HTTP/2:**
   - Conexiones persistentes únicas y compresión de cabeceras HPACK gracias a `server.http2.enabled=true`, reduciendo el tiempo de *handshake* y transferencia de recursos.
@@ -507,8 +507,8 @@ The following sections detail the technical improvements and re-engineering impl
 * **Tooling Transition (Vite + Vitest):**
   - Replaced *Create React App* (CRA) and *Jest* with **Vite** and **Vitest**, drastically accelerating startup, compilation, and in-memory test execution.
 * **Clean Architecture Refactoring:**
-  - Decoupled business logic previously embedded in controller endpoints, migrating it entirely into dedicated service layer classes (`MatchService`, `SalmonMatchService`, `MatchTileService`, etc.).
-  - Replaced error-prone manual JSON serializers/deserializers with **strongly typed Projections and DTOs** (`DashboardMatchDTO`, `SalmonMatchDTO`, `MatchTileDTO`), resolving circular recursion bugs.
+  - Decoupled business logic previously embedded in controller endpoints, migrating it entirely into dedicated service layer classes (`MatchService`, `SalmonService`, `TileService`, etc.).
+  - Replaced error-prone manual JSON serializers/deserializers with **strongly typed Projections and DTOs** (`DashboardMatchDTO`, `SalmonDTO`, `TileDTO`), resolving circular recursion bugs.
 * **Comprehensive SonarQube Audit & Resolution:**
   - Zero critical flaws: **0 Reliability issues and 0 Security vulnerabilities** remaining across both backend and frontend.
   - Drastic reduction of technical debt: reduced inherited code smells from over 120 down to only 9 issues.
@@ -528,7 +528,7 @@ The following sections detail the technical improvements and re-engineering impl
 * **"Do Not Hack My App" Defensive Mechanism:**
   - Client-side integrity checks that forcefully redirect users to `/do-not-hack-my-app` upon detecting ID discrepancies or unauthorized navigation attempts.
 * **Input Validation & Secure Configuration:**
-  - Defensive field constraints with `@ValidNumber` and strict coordinate bounds across `Coordinate`, `SalmonMatch`, and `MatchTile`.
+  - Defensive field constraints with `@ValidNumber` and strict coordinate bounds across `Coordinate`, `Salmon`, and `Tile`.
   - Secure URI parameter encoding mitigating injection vectors.
   - Replaced plain-text credentials with protected environment variables (`NGROK_AUTH_TOKEN`).
 
@@ -540,11 +540,11 @@ The following sections detail the technical improvements and re-engineering impl
   - Replaced entirely with a **100% reactive event-driven architecture** managed via `WebSocketManager`, reducing periodic background requests to zero.
 * **Batch Movement Paradigm:**
   - Transitioned from step-by-step movement (which dispatched a synchronous REST `POST /move` request and triggered database writes for every single spent energy point) to consolidated atomic processing.
-  - The new paradigm packages the complete turn trajectory into a single REST call (`PATCH /api/v1/salmonMatches/move-batch/{matchId}`), drastically reducing HTTP roundtrips and guaranteeing atomic persistence.
+  - The new paradigm packages the complete turn trajectory into a single REST call (`PATCH /api/v1/salmons/move-batch/{matchId}`), drastically reducing HTTP roundtrips and guaranteeing atomic persistence.
 * **Client-Side Prediction & Ghost UI:**
   - Instantaneous trajectory calculation and ghost salmon previews in the frontend via `calculateValidMoves.ts`, offering zero perceived latency for the player along with automated rollback upon server discrepancies.
 * **Network Payload Minimization:**
-  - Introduced lightweight DTOs (`DashboardMatchDTO`, `MatchTileDTO`, `SalmonMatchDTO`) returning strictly necessary fields for rendering.
+  - Introduced lightweight DTOs (`DashboardMatchDTO`, `TileDTO`, `SalmonDTO`) returning strictly necessary fields for rendering.
   - Mutation endpoints refactored to return `void` with state broadcasted over WebSockets, minimizing HTTP response size to mere bytes.
 * **HTTP/2 Multiplexing:**
   - Enabled persistent single-connection multiplexing and HPACK header compression via `server.http2.enabled=true`, cutting handshake latency and resource transfer times.

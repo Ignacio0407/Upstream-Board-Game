@@ -13,8 +13,8 @@ title Procesamiento de Movimientos en Lote (Batch Movement Paradigm)
 actor "Jugador Actual" as Player
 participant "Game.tsx" as View
 participant "calculateValidMoves" as MoveCalculator
-participant "SalmonMatchController" as Controller
-participant "SalmonMatchService" as ServiceLayer
+participant "SalmonController" as Controller
+participant "SalmonService" as ServiceLayer
 participant "Repositorios JPA" as Repositories
 participant "SimpMessagingTemplate" as StompBroker
 participant "Clientes Suscritos" as RemoteClients
@@ -43,7 +43,7 @@ end
 Player -> View: Pulsa "Confirmar Turno"
 View -> View: setConfirmBatchIsSubmitting(true)
 
-View -> Controller: PATCH /api/v1/salmonMatches/move-batch/{matchId}\n[Payload: List<MoveRequest>]
+View -> Controller: PATCH /api/v1/salmons/move-batch/{matchId}\n[Payload: List<MoveRequest>]
 activate Controller
 
 Controller -> ServiceLayer: updateCoordinateBatch(matchId, moves)
@@ -67,8 +67,8 @@ end
 == 4. Persistencia Atómica en Base de Datos ==
 
 ServiceLayer -> Repositories: playerRepository.save(player)
-ServiceLayer -> Repositories: salmonMatchRepository.saveAll(salmons)
-ServiceLayer -> Repositories: matchTileRepository.saveAll(matchTiles)
+ServiceLayer -> Repositories: salmonRepository.saveAll(salmons)
+ServiceLayer -> Repositories: tileRepository.saveAll(tiles)
 
 ServiceLayer -> StompBroker: convertAndSend("/topic/tilesAndSalmons/" + matchId, payload)
 ServiceLayer -> StompBroker: convertAndSend("/topic/players/" + matchId, playersPayload)

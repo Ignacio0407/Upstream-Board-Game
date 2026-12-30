@@ -12,7 +12,7 @@ Cada diagrama responde al principio de **"Un diagrama, un concepto"**, asegurand
 ### 01. Modelo de Dominio JPA - Núcleo de Partida y Entidades
 * **Archivos:** `01_Clase_interaccion_partida.puml` / `svg/01_Clase_interaccion_partida.svg`
 * **Tipo UML:** Diagrama de Clases
-* **Concepto:** Estructura relacional del núcleo del juego. Modela las entidades JPA (`User`, `Match`, `Player`, `SalmonMatch`, `MatchTile`, `Salmon`, `Tile`, `Message`), su generalización a partir de `BaseEntity` y `NamedEntity`, la clase embebida `@Embeddable Coordinate` y los tipos enumerados tipados (`State`, `Phase`, `Color`, `TileType`, `Authority`).
+* **Concepto:** Estructura relacional del núcleo del juego. Modela las entidades JPA (`User`, `Match`, `Player`, `Salmon`, `Tile`, `Message`), su generalización a partir de `BaseEntity` y `NamedEntity`, la clase embebida `@Embeddable Coordinate` y los tipos enumerados tipados (`State`, `Phase`, `Color`, `TileType`, `Authority`).
 
 ### 02. Máquina de Estados: Ciclo de Vida de la Partida
 * **Archivos:** `02_Estado_ciclo_partida.puml` / `svg/02_Estado_ciclo_partida.svg`
@@ -36,7 +36,7 @@ Cada diagrama responde al principio de **"Un diagrama, un concepto"**, asegurand
 ### 05. Sala de Espera (Lobby): Entrada Concurrente, Asignación de Color y Arranque de Partida
 * **Archivos:** `05_Secuencia_Ciclo_Lobby_ColorPicker.puml` / `svg/05_Secuencia_Ciclo_Lobby_ColorPicker.svg`
 * **Tipo UML:** Diagrama de Secuencia
-* **Concepto:** Orquestación previa al inicio del juego. Modela la incorporación de jugadores a la sala, la selección de color exclusivo mediante el componente modal `ColorHandler`, la creación del jugador con `createPlayerInMatch` (`POST /api/v1/players/match/{matchId}`), la inicialización de sus salmones en el mar (`POST /api/v1/salmonMatches/player/{id}`), la notificación reactiva a los demás participantes (`/topic/match/newPlayer/{matchId}`), la validación de quórum de 2 a 5 participantes y el arranque coordinado de la partida mediante `startGame`.
+* **Concepto:** Orquestación previa al inicio del juego. Modela la incorporación de jugadores a la sala, la selección de color exclusivo mediante el componente modal `ColorHandler`, la creación del jugador con `createPlayerInMatch` (`POST /api/v1/players/match/{matchId}`), la inicialización de sus salmones en el mar (`POST /api/v1/salmons/player/{id}`), la notificación reactiva a los demás participantes (`/topic/match/newPlayer/{matchId}`), la validación de quórum de 2 a 5 participantes y el arranque coordinado de la partida mediante `startGame`.
 
 ### 06. Motor de Juego: Coordinación de Fases y Turnos
 * **Archivos:** `06_Flujo_coordinacion_fases_partida.puml` / `svg/06_Flujo_coordinacion_fases_partida.svg`
@@ -109,7 +109,7 @@ Cada diagrama responde al principio de **"Un diagrama, un concepto"**, asegurand
 ### 18. Procesamiento de Movimientos en Lote (Batch Movement Paradigm)
 * **Archivos:** `18_Secuencia_Procesamiento_Lote_Movimientos.puml` / `svg/18_Secuencia_Procesamiento_Lote_Movimientos.svg`
 * **Tipo UML:** Diagrama de Secuencia
-* **Concepto:** Diagrama canónico del paradigma de movimiento por lotes. Detalla la selección y acumulación local de acciones en el cliente, la confirmación agrupada mediante `PATCH /api/v1/salmonMatches/move-batch/{matchId}`, la validación y ejecución en memoria en el servidor, y la persistencia consolidada en repositorios.
+* **Concepto:** Diagrama canónico del paradigma de movimiento por lotes. Detalla la selección y acumulación local de acciones en el cliente, la confirmación agrupada mediante `PATCH /api/v1/salmons/move-batch/{matchId}`, la validación y ejecución en memoria en el servidor, y la persistencia consolidada en repositorios.
 
 ### 19. Arquitectura Histórica: Cuello de Botella Transaccional Per-Step
 * **Archivos:** `19_Secuencia_Paradigma_Previo_Per_Step.puml` / `svg/19_Secuencia_Paradigma_Previo_Per_Step.svg`

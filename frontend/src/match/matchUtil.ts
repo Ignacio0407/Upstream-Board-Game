@@ -1,10 +1,10 @@
 import { ColorToRgb } from "../lobby/ColorParser.ts";
 import { patch } from "../util/fetchers.ts";
 import '../static/css/game/game.css'
-import MatchTile, { emptyTile, killEagle } from '../interfaces/MatchTile.ts'
+import Tile, { emptyTile, killEagle } from '../interfaces/Tile.ts'
 import Player from '../interfaces/Player.ts'
 import Match from "../interfaces/Match.ts";
-import SalmonMatch from "../interfaces/SalmonMatch.ts";
+import Salmon from "../interfaces/Salmon.ts";
 import { JSX } from "react";
 import { Phase } from "../interfaces/Phase.ts";
 import ConfirmModal from "../util/ConfirmModal.tsx";
@@ -14,16 +14,16 @@ import Coordinate, {isSameCell, isPlayableCoordinate} from "../interfaces/Coordi
 export const GRID_WIDTH = 3;
 export const GRID_HEIGHT = 6;
 export const coordToIndex = (x: number, y: number) => { return (GRID_HEIGHT - 1 - y) * GRID_WIDTH + x; };
-export type GridCell = {tile: MatchTile, salmons: SalmonMatch[]};
+export type GridCell = {tile: Tile, salmons: Salmon[]};
 
-export const handleTileClick = (tile:MatchTile, myPlayer:Player, match:Match, setSelectedTile: (tile: MatchTile | null) => void, setSelectedSalmon: (salmon: SalmonMatch | null) => void) => {
+export const handleTileClick = (tile:Tile, myPlayer:Player, match:Match, setSelectedTile: (tile: Tile | null) => void, setSelectedSalmon: (salmon: Salmon | null) => void) => {
     if (myPlayer.id === match.actualPlayerId && match.phase === Phase.TILES) {
         setSelectedTile(tile);
         setSelectedSalmon(null);
     }
 }
 
-export const handleSalmonClick = (salmon: SalmonMatch, myPlayer: Player | null, match: Match, setSelectedSalmon: (salmon: SalmonMatch | null) => void) => {
+export const handleSalmonClick = (salmon: Salmon, myPlayer: Player | null, match: Match, setSelectedSalmon: (salmon: Salmon | null) => void) => {
     if (myPlayer?.id === match.actualPlayerId && myPlayer?.id === salmon.playerId && match.phase === Phase.MOVING)
         setSelectedSalmon(salmon);
     else
@@ -37,7 +37,7 @@ export const changephase = async(match:Match, jwt:string, myPlayerId:number) => 
             const errorData = await responseChangePhase.json();
             alert(errorData.error || errorData.message);
             console.log("Error changing phase.", responseChangePhase.status);
-        }            
+        }
     } catch (error:any) {
         console.log("Error changing phase from catch.", error)
         throw error.message;
@@ -49,10 +49,10 @@ export const passTurn = async (match:Match, jwt:string, myPlayer:Player) => {
     await changephase(match, jwt, myPlayer.id);
 };
 
-export const updateTilePosition = async (tile:MatchTile, x:number, y:number, jwt:string, actualPlayerId:number|undefined, myPlayerId:number, match:Match) => {
+export const updateTilePosition = async (tile:Tile, x:number, y:number, jwt:string, actualPlayerId:number|undefined, myPlayerId:number, match:Match) => {
     if (match.phase === Phase.TILES && actualPlayerId === myPlayerId) {
         try {
-        const response = await patch(`/api/v1/matchTiles/${tile.id}`, jwt, { x, y, orientation: tile.orientation });
+        const response = await patch(`/api/v1/tiles/${tile.id}`, jwt, { x, y, orientation: tile.orientation });
         if (!response.ok) {
             const errorData = await response.json();
             alert(errorData.message);
@@ -61,7 +61,7 @@ export const updateTilePosition = async (tile:MatchTile, x:number, y:number, jwt
         return response;
     } catch (error) {
         console.error('Error updating tile position:', error);
-        throw error; 
+        throw error;
     }
     }
     else alert("Now it's salmon moving phase!")
@@ -69,20 +69,20 @@ export const updateTilePosition = async (tile:MatchTile, x:number, y:number, jwt
 
 export const indexToCoords = (index: number) => ({ x: index % GRID_WIDTH, y: GRID_HEIGHT - 1 - Math.floor(index / GRID_WIDTH) });
 
-export interface HandleUpdateTilePositionConfig {jwt: string; index: number; selectedSalmon: SalmonMatch | null;
-    setSelectedTile: (tile: MatchTile | null) => void; selectedTile: MatchTile | null; match: Match; 
-    actualPlayerId: number | undefined; myPlayerId: number; matchTilesNoCoordinate?: MatchTile[];
+export interface HandleUpdateTilePositionConfig {jwt: string; index: number; selectedSalmon: Salmon | null;
+    setSelectedTile: (tile: Tile | null) => void; selectedTile: Tile | null; match: Match;
+    actualPlayerId: number | undefined; myPlayerId: number; tilesNoCoordinate?: Tile[];
 }
 
 export async function handleUpdateTilePosition(config: HandleUpdateTilePositionConfig) {
     const {
-        jwt, index, selectedSalmon, setSelectedTile, selectedTile, match, actualPlayerId, myPlayerId, matchTilesNoCoordinate
+        jwt, index, selectedSalmon, setSelectedTile, selectedTile, match, actualPlayerId, myPlayerId, tilesNoCoordinate
     } = config;
 
     const {x, y} = indexToCoords(index)
     let updateTilePositionResponse;
     if (selectedSalmon === null) {
-        const tileToPlace = selectedTile || (matchTilesNoCoordinate && matchTilesNoCoordinate.length > 0 ? matchTilesNoCoordinate[0] : null);
+        const tileToPlace = selectedTile || (tilesNoCoordinate && tilesNoCoordinate.length > 0 ? tilesNoCoordinate[0] : null);
         if (tileToPlace) {
             updateTilePositionResponse = await updateTilePosition(tileToPlace, x, y, jwt, actualPlayerId, myPlayerId, match);
         }
@@ -91,11 +91,11 @@ export async function handleUpdateTilePosition(config: HandleUpdateTilePositionC
     }
 };
 
-export const handleRotateTile = async (tile: MatchTile, jwt: string) => {
+export const handleRotateTile = async (tile: Tile, jwt: string) => {
     const currentOrientation = tile.orientation ?? 0;
     const newOrientation = (currentOrientation + 1) % 6;
     try {
-        const response = await patch(`/api/v1/matchTiles/${tile.id}/rotate`, jwt, { rotation: newOrientation });
+        const response = await patch(`/api/v1/tiles/${tile.id}/rotate`, jwt, { rotation: newOrientation });
         if (response && !response.ok) {
             console.error('Error rotating tile:', new Error('Error rotating tile'));
         }
@@ -104,7 +104,7 @@ export const handleRotateTile = async (tile: MatchTile, jwt: string) => {
     }
 };
 
-export const getRotationStyle = (tile:MatchTile) => {
+export const getRotationStyle = (tile:Tile) => {
     if (!tile)
         return {};
     return {
@@ -119,7 +119,7 @@ function getValidIndex(coordinate: Coordinate | null): number | null {
     return coordToIndex(x, y);
 }
 
-export function buildGridFromSnapshot(tiles: MatchTile[], salmons: SalmonMatch[]): GridCell[] {
+export function buildGridFromSnapshot(tiles: Tile[], salmons: Salmon[]): GridCell[] {
     const grid: GridCell[] = Array.from({ length: 18 }, () => ({tile: emptyTile, salmons: []}));
     tiles.forEach(tile => {
         const index = getValidIndex(tile.coordinate);
@@ -134,7 +134,7 @@ export function buildGridFromSnapshot(tiles: MatchTile[], salmons: SalmonMatch[]
     return grid;
 }
 
-export const updateGridWithTile = (prevGrid: GridCell[], updatedTile: MatchTile): GridCell[] => {
+export const updateGridWithTile = (prevGrid: GridCell[], updatedTile: Tile): GridCell[] => {
   const index = getValidIndex(updatedTile.coordinate);
   const newGrid = [...prevGrid];
   if (index === null) return newGrid;
@@ -145,7 +145,7 @@ export const updateGridWithTile = (prevGrid: GridCell[], updatedTile: MatchTile)
   return newGrid;
 };
 
-export interface HistoryState { salmons: SalmonMatch[], matchTiles: MatchTile[], energy: number };
+export interface HistoryState { salmons: Salmon[], tiles: Tile[], energy: number };
 export type PendingMove = { salmonId: number, x: number, y: number, enterSpawn?: boolean };
 export interface ConfirmMovementBatchConfig {pendingMoves: PendingMove[]; jwt: string; match: Match;
     myPlayerId: number; initialState: HistoryState; restoreSnapshot: (state: HistoryState) => void; clearPath: () => void;
@@ -170,7 +170,7 @@ export async function confirmMovementBatch(config: ConfirmMovementBatchConfig) {
 
     let moveBatchSuccess = false;
     try {
-        const response = await patch(`/api/v1/salmonMatches/move-batch/${match.id}`, jwt, pendingMoves);
+        const response = await patch(`/api/v1/salmons/move-batch/${match.id}`, jwt, pendingMoves);
         if (!response.ok) throw new Error(await response.text());
         moveBatchSuccess = true;
         await changephase(match, jwt, myPlayerId);
@@ -179,8 +179,8 @@ export async function confirmMovementBatch(config: ConfirmMovementBatchConfig) {
         // CASE A: Failed the first thing we sent. The backend is clean, we can do a safe rollback.
         if (!moveBatchSuccess) {
             alert("Movement could not be processed. Restoring position...");
-            restoreSnapshot(initialState); 
-        } 
+            restoreSnapshot(initialState);
+        }
         // CASE B: All was saved, but changePhase failed. We retry.
         else
             await retryChangePhase(match, jwt, myPlayerId);
@@ -190,11 +190,11 @@ export async function confirmMovementBatch(config: ConfirmMovementBatchConfig) {
     }
 };
 
-export const handleNoMoves = (myPlayer: Player, match: Match, jwt: string, history: any[], 
+export const handleNoMoves = (myPlayer: Player, match: Match, jwt: string, history: any[],
         visible: boolean, setVisible: (visible: boolean) => void, handleConfirmBatch: () => void) => {
     if (history.length === 0)
         void passTurn(match, jwt, myPlayer);
-    else 
+    else
         ConfirmModal({ visible: visible, setVisible: setVisible, onConfirm: handleConfirmBatch});
 };
 
@@ -202,18 +202,18 @@ export const handleNoMoves = (myPlayer: Player, match: Match, jwt: string, histo
 
 export const setPlayerEnergy = (players: Player[], playerId: number, energy: number) => players.map(p => p.id === playerId ? { ...p, energy } : p);
 
-export const buildUpdatedSalmon = (selectedSalmon: SalmonMatch, move: any, x: number, y: number) => {
+export const buildUpdatedSalmon = (selectedSalmon: Salmon, move: any, x: number, y: number) => {
     const newSalmonsNumber = Math.max(0, selectedSalmon.salmonsNumber - move.salmonLoss);
     return { ...selectedSalmon, salmonsNumber: newSalmonsNumber, coordinate: { x, y } };
 };
 
-export const isActiveSalmonOf = (salmon: SalmonMatch, playerId: number) => salmon.playerId === playerId && salmon.salmonsNumber > 0 && isPlayableCoordinate(salmon.coordinate);
+export const isActiveSalmonOf = (salmon: Salmon, playerId: number) => salmon.playerId === playerId && salmon.salmonsNumber > 0 && isPlayableCoordinate(salmon.coordinate);
 
 const isJumpedCell = (coordinate: Coordinate, move: ValidMove) => !!move.jumpedCoords && coordinate.x === Number(move.jumpedCoords.x) && coordinate.y === Number(move.jumpedCoords.y);
 
 const isEagleKillZone = (coordinate: Coordinate, finalX: number, finalY: number, move: ValidMove) => isSameCell(coordinate, finalX, finalY) || isJumpedCell(coordinate, move);
 
-export const updateMatchTile = (t: MatchTile, finalCoordinate: Coordinate, exitCoord: Coordinate, move: ValidMove) => {
+export const updateTile = (t: Tile, finalCoordinate: Coordinate, exitCoord: Coordinate, move: ValidMove) => {
     const newT = { ...t };
     if (!newT.coordinate) return newT;
     const coordinate = newT.coordinate

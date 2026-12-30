@@ -12,8 +12,8 @@ title Game Turn Sequence: Movement Execution and Real-Time Synchronization
 
 actor "Current Player" as Player
 participant "Frontend (React)" as Client
-participant "SalmonMatchController" as Controller
-participant "SalmonMatchService" as SalmonService
+participant "SalmonController" as Controller
+participant "SalmonService" as SalmonService
 participant "MatchRestController" as MatchController
 participant "MatchService" as MatchService
 participant "Persistence (JPA Repositories)" as Repositories
@@ -28,7 +28,7 @@ Player -> Client: Confirms end of turn
 
 == 2. Submission and Atomic Processing ==
 
-Client -> Controller: PATCH /api/v1/salmonMatches/move-batch/{matchId}\n[Payload: List<MoveRequest>]
+Client -> Controller: PATCH /api/v1/salmons/move-batch/{matchId}\n[Payload: List<MoveRequest>]
 activate Controller
 
 Controller -> SalmonService: updateCoordinateBatch(matchId, moves)
@@ -46,8 +46,8 @@ end
 == 3. Atomic Persistence ==
 
 SalmonService -> Repositories: playerRepository.save(player)
-SalmonService -> Repositories: salmonMatchRepository.saveAll(salmons)
-SalmonService -> Repositories: matchTileRepository.saveAll(matchTiles)
+SalmonService -> Repositories: salmonRepository.saveAll(salmons)
+SalmonService -> Repositories: tileRepository.saveAll(tiles)
 
 == 4. STOMP Broadcast and Reactive Synchronization ==
 
@@ -60,11 +60,11 @@ deactivate SalmonService
 Controller --> Client: 200 OK
 deactivate Controller
 
-Broker -> Client: STOMP frame { matchTiles, salmonMatches }
-Broker -> RemoteClients: STOMP frame { matchTiles, salmonMatches }
+Broker -> Client: STOMP frame { tiles, salmons }
+Broker -> RemoteClients: STOMP frame { tiles, salmons }
 
-Client -> Client: buildGridFromSnapshot(matchTiles, salmonMatches)
-RemoteClients -> RemoteClients: buildGridFromSnapshot(matchTiles, salmonMatches)
+Client -> Client: buildGridFromSnapshot(tiles, salmons)
+RemoteClients -> RemoteClients: buildGridFromSnapshot(tiles, salmons)
 
 == 5. Turn Conclusion or Phase Change ==
 

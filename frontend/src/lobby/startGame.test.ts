@@ -22,6 +22,6 @@ describe('startGame', () => {
 
         expect(setLoading).toHaveBeenCalledWith(true);
         expect(fetchers.patch).toHaveBeenCalledWith('/api/v1/matches/1/startGame', jwt);
-        expect(fetchers.post).toHaveBeenCalledWith('/api/v1/matchTiles/createMatchTiles/1', jwt);
+        expect(fetchers.post).toHaveBeenCalledWith('/api/v1/tiles/createTiles/1', jwt);
     });
 });

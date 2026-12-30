@@ -5,7 +5,7 @@ interface StartGamePrompts {matchId:number, jwt:string, setLoading: (loading: bo
 const startGame = async ({ matchId, jwt, setLoading }:StartGamePrompts) => {
     setLoading(true);
     await patch(`/api/v1/matches/${matchId}/startGame`, jwt);
-    await post(`/api/v1/matchTiles/createMatchTiles/${matchId}`, jwt);
+    await post(`/api/v1/tiles/createTiles/${matchId}`, jwt);
 };
 
 export default startGame;

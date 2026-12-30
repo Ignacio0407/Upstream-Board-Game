@@ -33,9 +33,9 @@ end note
 
 loop Every 5 seconds in background
     MatchOld -> ServerOld: GET /api/v1/matches/{id}
-    GameOld -> ServerOld: GET /api/v1/matchTiles/match/{id}
-    GameOld -> ServerOld: GET /api/v1/salmonMatches/match/{id}
-    GameOld -> ServerOld: GET /api/v1/salmonMatches/match/{id}/spawn
+    GameOld -> ServerOld: GET /api/v1/tiles/match/{id}
+    GameOld -> ServerOld: GET /api/v1/salmons/match/{id}
+    GameOld -> ServerOld: GET /api/v1/salmons/match/{id}/spawn
     GameOld -> ServerOld: GET /api/v1/players/match/sorted/{id}
     ServerOld --> MatchOld: 200 OK
     ServerOld --> GameOld: 200 OK (4 responses)
@@ -54,18 +54,18 @@ ServerNew --[#green]> WSNew: STOMP Frame with consolidated payload (only when a 
 
 note over MatchOld, ServerOld #FFCDD2
   Accumulated traffic during turn:
-  - 4 individual synchronous REST POST requests (/salmonMatches/move).
+  - 4 individual synchronous REST POST requests (/salmons/move).
   - 15 automatic polling GET requests (3 cycles of 5s x 5 GETs).
   Total in previous version: ~19 HTTP requests per client in 15 seconds.
 end note
 
-GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 1)
+GameOld -> ServerOld: POST /api/v1/salmons/move (Step 1)
 ServerOld --> GameOld: 200 OK
-GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 2)
+GameOld -> ServerOld: POST /api/v1/salmons/move (Step 2)
 ServerOld --> GameOld: 200 OK
-GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 3)
+GameOld -> ServerOld: POST /api/v1/salmons/move (Step 3)
 ServerOld --> GameOld: 200 OK
-GameOld -> ServerOld: POST /api/v1/salmonMatches/move (Step 4)
+GameOld -> ServerOld: POST /api/v1/salmons/move (Step 4)
 ServerOld --> GameOld: 200 OK
 
 note over GameNew, ServerNew #C8E6C9
@@ -77,7 +77,7 @@ note over GameNew, ServerNew #C8E6C9
 end note
 
 GameNew -> GameNew: Renders preview on client
-GameNew -> ServerNew: PATCH /api/v1/salmonMatches/move-batch/{matchId} [Batch of 4 moves]
+GameNew -> ServerNew: PATCH /api/v1/salmons/move-batch/{matchId} [Batch of 4 moves]
 ServerNew --> GameNew: 200 OK
 ServerNew -[#green]> WSNew: Consolidated STOMP broadcast to all match participants
 

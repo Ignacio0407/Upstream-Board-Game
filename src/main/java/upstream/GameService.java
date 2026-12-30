@@ -25,24 +25,24 @@ import upstream.match.State;
 import upstream.match.dto.CreateMatchRequest;
 import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
-import upstream.matchtile.MatchTile;
-import upstream.matchtile.MatchTileService;
-import upstream.matchtile.MatchTileService.Tuple;
-import upstream.matchtile.dto.MTCoordinateDTO;
-import upstream.matchtile.dto.MatchTileDTO;
-import upstream.matchtile.dto.PlaceTileRequest;
+import upstream.tile.Tile;
+import upstream.tile.TileService;
+import upstream.tile.TileService.Tuple;
+import upstream.tile.dto.TileCoordinateDTO;
+import upstream.tile.dto.TileDTO;
+import upstream.tile.dto.PlaceTileRequest;
 import upstream.player.Player;
 import upstream.player.PlayerService;
 import upstream.player.PlayerService.CreatePlayerTuple;
 import upstream.player.PlayerService.NextPlayerResult;
 import upstream.player.playerdto.CreatePlayerRequest;
 import upstream.player.playerdto.LobbyPlayerDTO;
-import upstream.salmonmatch.SalmonMatch;
-import upstream.salmonmatch.SalmonMatchService;
-import upstream.salmonmatch.SalmonMatchService.CoordinateInteger;
-import upstream.salmonmatch.SalmonMatchService.MoveContext;
-import upstream.salmonmatch.dto.SMCoordinateDTO;
-import upstream.salmonmatch.dto.SalmonMatchDTO;
+import upstream.salmon.Salmon;
+import upstream.salmon.SalmonService;
+import upstream.salmon.SalmonService.CoordinateInteger;
+import upstream.salmon.SalmonService.MoveContext;
+import upstream.salmon.dto.SalmonCoordinateDTO;
+import upstream.salmon.dto.SalmonDTO;
 import upstream.user.User;
 import upstream.user.UserService;
 import upstream.userachievement.UserAchievementService;
@@ -52,18 +52,18 @@ public class GameService {
     
     private final MatchService matchService;
     private final PlayerService playerService;
-    private final MatchTileService matchTileService;
-    private final SalmonMatchService salmonMatchService;
+    private final TileService tileService;
+    private final SalmonService salmonService;
     private final UserService userService;
     private final UserAchievementService userAchievementService;
     private final SimpMessagingTemplate messagingTemplate;
     private final ApplicationEventPublisher eventPublisher;
 
-    public GameService(MatchService matchService, PlayerService playerService, MatchTileService matchTileService, SalmonMatchService salmonMatchService, UserService userService, UserAchievementService userAchievementService, SimpMessagingTemplate messagingTemplate, ApplicationEventPublisher eventPublisher) {
+    public GameService(MatchService matchService, PlayerService playerService, TileService tileService, SalmonService salmonService, UserService userService, UserAchievementService userAchievementService, SimpMessagingTemplate messagingTemplate, ApplicationEventPublisher eventPublisher) {
         this.matchService = matchService;
         this.playerService = playerService;
-        this.matchTileService = matchTileService;
-        this.salmonMatchService = salmonMatchService;
+        this.tileService = tileService;
+        this.salmonService = salmonService;
         this.userService = userService;
         this.userAchievementService = userAchievementService;
         this.messagingTemplate = messagingTemplate;
@@ -76,9 +76,9 @@ public class GameService {
     public record MatchStartedEvent(Integer matchId) {}
     public record MatchDashboardUpdatedEvent(DashboardMatchDTO matchDto) {}
     public record TilesAndSalmonsUpdatedEvent(Integer matchId) {}
-    public record TilesAndSalmonsDeltaEvent(Integer matchId, List<MatchTileDTO> matchTiles, List<SalmonMatchDTO> salmonMatches) {}
-    public record SalmonMatchSpawnUpdateEvent(Integer matchId, List<SalmonMatchDTO> salmonMatches) {}
-    public record MatchTileUpdatedEvent(MatchTileDTO matchTile) {}
+    public record TilesAndSalmonsDeltaEvent(Integer matchId, List<TileDTO> tiles, List<SalmonDTO> salmons) {}
+    public record SalmonSpawnUpdateEvent(Integer matchId, List<SalmonDTO> salmons) {}
+    public record TileUpdatedEvent(TileDTO tile) {}
 
     private void publishMatchDashboardUpdated(Match match) {
         this.eventPublisher.publishEvent(new MatchDashboardUpdatedEvent(this.matchService.toDashboardDTO(match)));
@@ -129,7 +129,7 @@ public class GameService {
             currentIndex = (currentIndex + 1) % nPlayers;
             nextPlayer = players.get(currentIndex);
             if (nextPlayer.equals(currentPlayer) &&
-                this.salmonMatchService.findByPlayerIdAsCoordinateDTO(currentPlayer.getId()).stream().allMatch(s -> s.isOnSpawn()) &&
+                this.salmonService.findByPlayerIdAsCoordinateDTO(currentPlayer.getId()).stream().allMatch(s -> s.isOnSpawn()) &&
                 !match.getState().equals(State.FINALIZED)) {
                 match.setState(State.FINALIZED);
                 this.finalScore(match.getId());
@@ -139,7 +139,7 @@ public class GameService {
         return nextPlayer;
     }
 
-    private void handleEarlyPhase(Match match, Player player, List<Player> players, List<MTCoordinateDTO> tilesNoCoord) {
+    private void handleEarlyPhase(Match match, Player player, List<Player> players, List<TileCoordinateDTO> tilesNoCoord) {
         if (players.stream().allMatch(p -> p.noEnergy())) {
             if (!tilesNoCoord.isEmpty()) match.setPhase(Phase.TILES);
             match.setRound(match.getRound() + 1);
@@ -154,11 +154,11 @@ public class GameService {
     private void changePlayerTurn(Player player) {
         Match match = player.getMatch();
         List<Player> players = this.playerService.findAlivePlayersByMatchSortedPlayerOrder(match.getId());
-        List<MTCoordinateDTO> tilesNoCoord = new ArrayList<>();
-        if (match.getRound() <= 6) tilesNoCoord = matchTileService.findByMatchIdNoCoordAsMTCoordinateDTO(match.getId());
+        List<TileCoordinateDTO> tilesNoCoord = new ArrayList<>();
+        if (match.getRound() <= 6) tilesNoCoord = tileService.findByMatchIdNoCoordAsTileCoordinateDTO(match.getId());
         if (match.getRound() > 6) {
             List<Player> playersFinished = playerService.findAlivePlayersByMatch(match.getId()).stream().filter(
-                p -> salmonMatchService.findByPlayerIdAsCoordinateDTO(p.getId()).stream().allMatch(s -> s.isOnSpawn())).toList();
+                p -> salmonService.findByPlayerIdAsCoordinateDTO(p.getId()).stream().allMatch(s -> s.isOnSpawn())).toList();
             NextPlayerResult nxt = playerService.findNextPlayer(player, players);
             Player nextPlayer = this.findNextEligiblePlayer(player, players, playersFinished, nxt.nextIndex(), match);
             match.setActualPlayer(nextPlayer);
@@ -168,11 +168,11 @@ public class GameService {
         this.matchService.save(match);
     }
 
-    private record Triple (List<MatchTile> matchTiles, List<SalmonMatch> salmonMatches, List<Player> players) {};
+    private record Triple (List<Tile> tiles, List<Salmon> salmons, List<Player> players) {};
 
     private void checkGameHasFinished (Match match, Triple data) {
-        List<MatchTile> tiles = data.matchTiles;
-        List<SalmonMatch> salmons = data.salmonMatches;
+        List<Tile> tiles = data.tiles;
+        List<Salmon> salmons = data.salmons;
         List<Player> players = data.players;
         if (this.checkFinishCondition(tiles, salmons, players, match)) {
             match.setState(State.FINALIZED);
@@ -181,7 +181,7 @@ public class GameService {
         }
     }
 
-    private Boolean checkFinishCondition (List<MatchTile> tiles, List<SalmonMatch> salmons, List<Player> players, Match match) {
+    private Boolean checkFinishCondition (List<Tile> tiles, List<Salmon> salmons, List<Player> players, Match match) {
         return (tiles.isEmpty() || salmons.isEmpty() || players.stream().allMatch(p -> Boolean.FALSE.equals(p.getAlive()))
             || players.stream().allMatch(p -> this.checkPlayerFinished(p.getId())))
             && !match.getState().equals(State.FINALIZED);
@@ -201,16 +201,16 @@ public class GameService {
             this.changePlayerTurn(player);
         }
         if(players.stream().allMatch(p -> p.noEnergy())) {
-            List<SalmonMatch> salmonMatchesInSpawn = this.salmonMatchService.findFromGameInSpawn(match.getId());
-            if (salmonMatchesInSpawn != null && !salmonMatchesInSpawn.isEmpty()) {
-                List<SalmonMatch> salmonMatchesInSpawnExceptLast = salmonMatchesInSpawn.stream()
+            List<Salmon> salmonsInSpawn = this.salmonService.findFromGameInSpawn(match.getId());
+            if (salmonsInSpawn != null && !salmonsInSpawn.isEmpty()) {
+                List<Salmon> salmonsInSpawnExceptLast = salmonsInSpawn.stream()
                         .filter(s -> s.getCoordinate().y() < 25)
                         .toList();
-                if (!salmonMatchesInSpawnExceptLast.isEmpty()) {
-                    salmonMatchesInSpawnExceptLast.forEach(s -> s.setCoordinate(new Coordinate(s.getCoordinate().x(), s.getCoordinate().y() + 1)));
-                    this.salmonMatchService.saveAll(salmonMatchesInSpawnExceptLast);
+                if (!salmonsInSpawnExceptLast.isEmpty()) {
+                    salmonsInSpawnExceptLast.forEach(s -> s.setCoordinate(new Coordinate(s.getCoordinate().x(), s.getCoordinate().y() + 1)));
+                    this.salmonService.saveAll(salmonsInSpawnExceptLast);
                     this.eventPublisher.publishEvent(
-                            new SalmonMatchSpawnUpdateEvent(match.getId(), this.salmonMatchService.toDTOList(salmonMatchesInSpawnExceptLast)));
+                            new SalmonSpawnUpdateEvent(match.getId(), this.salmonService.toDTOList(salmonsInSpawnExceptLast)));
                 }
             }
             players.forEach(p -> p.rechargeEnergy());
@@ -226,20 +226,20 @@ public class GameService {
         Player player = this.playerService.findById(playerId);
         match.isPlayerTurn(player);
         Phase phase = match.getPhase();
-        List<MTCoordinateDTO> mtNoC = new ArrayList<>();
-        if (match.getRound() <= 6) mtNoC = this.matchTileService.findByMatchIdNoCoordAsMTCoordinateDTO(matchId);
+        List<TileCoordinateDTO> tilesNoCoord = new ArrayList<>();
+        if (match.getRound() <= 6) tilesNoCoord = this.tileService.findByMatchIdNoCoordAsTileCoordinateDTO(matchId);
         List<Player> players = this.playersForChangePhase(matchId);
-        if (mtNoC.isEmpty() && phase == Phase.TILES) {
+        if (tilesNoCoord.isEmpty() && phase == Phase.TILES) {
             this.noMoreTilesToPlaceRechargeEnergy(players, match);
         }
-        else if (mtNoC.isEmpty()) {
+        else if (tilesNoCoord.isEmpty()) {
             this.noMoreTilesToPlacePlayers(match, player, players);
         }
         else if (phase.equals(Phase.TILES)) {
             List<Integer> coordinatesToPlaceEachRound = List.of(17, 14, 11, 8, 5, 2, 0);
-            if (coordinatesToPlaceEachRound.contains(mtNoC.size()))
+            if (coordinatesToPlaceEachRound.contains(tilesNoCoord.size()))
                 this.noMoreTilesToPlaceRechargeEnergy(players, match);
-            if (match.getRound() == 0 && mtNoC.size() != 17) this.changePlayerTurn(player);
+            if (match.getRound() == 0 && tilesNoCoord.size() != 17) this.changePlayerTurn(player);
         }
         else
             if (Boolean.TRUE.equals(this.playerService.checkPlayerNoEnergy(player))) this.changePlayerTurn(player);
@@ -261,60 +261,60 @@ public class GameService {
         this.publishMatchUpdate(match);
     }
 
-    private void roundEquals2 (List<SalmonMatch> salmonMatches, List<Player> players) {
-        List<SalmonMatch> salmonMatchesInOcean = salmonMatches.stream().filter(m -> m.getCoordinate()==null).toList();
-        this.salmonMatchService.deleteAllInBatch(salmonMatchesInOcean);
+    private void roundEquals2 (List<Salmon> salmons, List<Player> players) {
+        List<Salmon> salmonsInOcean = salmons.stream().filter(s -> s.getCoordinate()==null).toList();
+        this.salmonService.deleteAllInBatch(salmonsInOcean);
         this.checkPlayersDeadOrFinished(players);
     }
 
-    private void noMoreTilesToPlace (Integer round, List<SalmonMatch> salmonMatches, List<Player> players, List<MatchTile> mt) {
-        List<SalmonMatch> salmonMatchesOutOfPosition = salmonMatches.stream().filter(m -> m.getCoordinate().y() == (round - 8)).toList();
-        this.salmonMatchService.deleteAllInBatch(salmonMatchesOutOfPosition);
-        List<MatchTile> matchTilesToDelete = mt.stream().filter(m -> m.getCoordinate().y() == round - 8).toList();
-        this.matchTileService.deleteAllInBatch(matchTilesToDelete);
+    private void noMoreTilesToPlace (Integer round, List<Salmon> salmons, List<Player> players, List<Tile> tiles) {
+        List<Salmon> salmonsOutOfPosition = salmons.stream().filter(s -> s.getCoordinate().y() == (round - 8)).toList();
+        this.salmonService.deleteAllInBatch(salmonsOutOfPosition);
+        List<Tile> tilesToDelete = tiles.stream().filter(t -> t.getCoordinate().y() == round - 8).toList();
+        this.tileService.deleteAllInBatch(tilesToDelete);
         this.checkPlayersDeadOrFinished(players);
         this.eventPublisher.publishEvent(new TilesAndSalmonsUpdatedEvent(players.get(0).getMatch().getId()));
     }
 
-    private void midGame (List<SalmonMatch> salmonMatches, List<Player> players, List<MatchTile> mt) {
-        List<SalmonMatch> salmonMatchesToDelete = new ArrayList<>();
-        List<MatchTile> matchTilesToDelete = new ArrayList<>();
-        for(SalmonMatch sm:salmonMatches) {
-            if (sm.getCoordinate().y()==0) salmonMatchesToDelete.add(sm);
+    private void midGame (List<Salmon> salmons, List<Player> players, List<Tile> tiles) {
+        List<Salmon> salmonsToDelete = new ArrayList<>();
+        List<Tile> tilesToDelete = new ArrayList<>();
+        for(Salmon s:salmons) {
+            if (s.getCoordinate().y()==0) salmonsToDelete.add(s);
             else {
-                sm.setCoordinate(new Coordinate(sm.getCoordinate().x(), sm.getCoordinate().y()-1));
+                s.setCoordinate(new Coordinate(s.getCoordinate().x(), s.getCoordinate().y()-1));
             }
         }
-        this.salmonMatchService.deleteAllInBatch(salmonMatchesToDelete);
-        for(MatchTile m:mt) {
-            if(m.getCoordinate() != null && m.getCoordinate().y()==0) matchTilesToDelete.add(m);
-            else if (m.getCoordinate() != null) {
-                m.setCoordinate(new Coordinate(m.getCoordinate().x(), m.getCoordinate().y()-1));
+        this.salmonService.deleteAllInBatch(salmonsToDelete);
+        for(Tile t:tiles) {
+            if(t.getCoordinate() != null && t.getCoordinate().y()==0) tilesToDelete.add(t);
+            else if (t.getCoordinate() != null) {
+                t.setCoordinate(new Coordinate(t.getCoordinate().x(), t.getCoordinate().y()-1));
             }
         }
-        this.matchTileService.deleteAllInBatch(matchTilesToDelete);
+        this.tileService.deleteAllInBatch(tilesToDelete);
         this.checkPlayersDeadOrFinished(players);
         this.eventPublisher.publishEvent(new TilesAndSalmonsUpdatedEvent(players.get(0).getMatch().getId()));
     }
 
     private Triple endRound (Match match) throws ResourceNotFoundException {
-        List<MatchTile> mt = this.matchTileService.findByMatchId(match.getId());
-        List<MTCoordinateDTO> mtNoc = this.matchTileService.findByMatchIdNoCoordAsMTCoordinateDTO(match.getId());
-        List<SalmonMatch> salmonMatches = this.salmonMatchService.findAllFromMatch(match.getId());
+        List<Tile> tiles = this.tileService.findByMatchId(match.getId());
+        List<TileCoordinateDTO> tilesNoCoord = this.tileService.findByMatchIdNoCoordAsTileCoordinateDTO(match.getId());
+        List<Salmon> salmons = this.salmonService.findAllFromMatch(match.getId());
         List<Player> players = this.playerService.findPlayersByMatch(match.getId());
         List<Integer> tilesPerRound = List.of(17, 14, 11, 8, 5, 2);
         Integer round = match.getRound();
         if (round == 2) {
-            this.roundEquals2(salmonMatches, players);
+            this.roundEquals2(salmons, players);
         }
-        else if (round > 7 && mtNoc.isEmpty()) {
-            this.noMoreTilesToPlace(round, salmonMatches, players, mt);
+        else if (round > 7 && tilesNoCoord.isEmpty()) {
+            this.noMoreTilesToPlace(round, salmons, players, tiles);
         }
-        else if (round >2 && tilesPerRound.contains(mtNoc.size()) && match.getPhase() == Phase.TILES) {
-            this.midGame(salmonMatches, players, mt);
+        else if (round >2 && tilesPerRound.contains(tilesNoCoord.size()) && match.getPhase() == Phase.TILES) {
+            this.midGame(salmons, players, tiles);
         }
         this.matchService.save(match);
-        return new Triple(mt, salmonMatches, players);
+        return new Triple(tiles, salmons, players);
     }
 
     @Transactional
@@ -322,9 +322,9 @@ public class GameService {
         Match match = this.matchService.findById(id);
         match.checkFinalScoreAlreadyCalculated();
         List<Player> players = this.playerService.findPlayersByMatch(id);
-        List<SalmonMatch> salmonMatchesInSpawn = this.salmonMatchService.findFromGameInSpawn(id);
-         Map<Player, List<SalmonMatch>> playerSalmonsInSpawn = salmonMatchesInSpawn.stream()
-        .collect(Collectors.groupingBy(sm -> sm.getPlayer()));
+        List<Salmon> salmonsInSpawn = this.salmonService.findFromGameInSpawn(id);
+         Map<Player, List<Salmon>> playerSalmonsInSpawn = salmonsInSpawn.stream()
+        .collect(Collectors.groupingBy(s -> s.getPlayer()));
 
         // 1. Calculate game scores
         List<User> updatedUsers = this.calculateFinalScore(players, playerSalmonsInSpawn);
@@ -347,15 +347,15 @@ public class GameService {
         return this.matchService.toDTO( this.matchService.save(match));
     }
 
-    private List<User> calculateFinalScore (List<Player> players, Map<Player, List<SalmonMatch>> playerSalmonsInSpawn) {
+    private List<User> calculateFinalScore (List<Player> players, Map<Player, List<Salmon>> playerSalmonsInSpawn) {
         List<User> updatedUsers = new ArrayList<>();
         for (Player p : players) {
             User u = p.getUserPlayer();
-            List<SalmonMatch> salmons = playerSalmonsInSpawn.getOrDefault(p, Collections.emptyList());
+            List<Salmon> salmons = playerSalmonsInSpawn.getOrDefault(p, Collections.emptyList());
             if (u != null) u.incrementPlayedGames();
             if(!salmons.isEmpty()) {
-                Integer salmonPoints = salmons.stream().mapToInt(s -> this.salmonMatchService.findPointsFromAllSalmonInSpawn(s)).sum();
-                Integer filePoints = salmons.stream().mapToInt(sM -> sM.getSalmonsNumber()).sum();
+                Integer salmonPoints = salmons.stream().mapToInt(s -> this.salmonService.findPointsFromAllSalmonInSpawn(s)).sum();
+                Integer filePoints = salmons.stream().mapToInt(s -> s.getSalmonsNumber()).sum();
                 Integer totalPoints = salmonPoints + filePoints;
                 p.setPoints(totalPoints);
                 if (u != null) u.addPoints(totalPoints);
@@ -401,18 +401,18 @@ public class GameService {
     }
 
     public Boolean checkPlayerFinished(Integer playerId) {
-        List<SMCoordinateDTO> salmons = this.salmonMatchService.findByPlayerIdAsCoordinateDTO(playerId);
+        List<SalmonCoordinateDTO> salmons = this.salmonService.findByPlayerIdAsCoordinateDTO(playerId);
         return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.getCoordinate() != null && s.isOnSpawn());
     }
 
     public Boolean checkPlayerIsDead(Integer playerId) {
-        List<SMCoordinateDTO> salmons = this.salmonMatchService.findByPlayerIdAsCoordinateDTO(playerId);
+        List<SalmonCoordinateDTO> salmons = this.salmonService.findByPlayerIdAsCoordinateDTO(playerId);
         return salmons.isEmpty();
     }
 
     public void checkPlayersDeadOrFinished (List<Player> players) {
         for (Player p : players) {
-            List<SMCoordinateDTO> salmons = this.salmonMatchService.findByPlayerIdAsCoordinateDTO(p.getId());
+            List<SalmonCoordinateDTO> salmons = this.salmonService.findByPlayerIdAsCoordinateDTO(p.getId());
             Boolean dead = this.playerService.checkPlayerIsDead(salmons);
             Boolean finished = this.playerService.checkPlayerFinished(salmons);
             if (Boolean.TRUE.equals(dead)) this.playerService.setPlayerDead(p);
@@ -423,54 +423,54 @@ public class GameService {
     @Transactional()
     public List<Player> playersForChangePhase (Integer matchId) {
         return this.playerService.findAlivePlayersByMatch(matchId).stream().filter(
-            p -> !this.salmonMatchService.findByPlayerIdInRiverAsCoordinateDTO(p.getId()).isEmpty()
-            || !this.salmonMatchService.findByPlayerIdInSeaAsCoordinateDTO(p.getId()).isEmpty()).toList();
+            p -> !this.salmonService.findByPlayerIdInRiverAsCoordinateDTO(p.getId()).isEmpty()
+            || !this.salmonService.findByPlayerIdInSeaAsCoordinateDTO(p.getId()).isEmpty()).toList();
     }
     
 
-    // MatchTileService
+    // TileService
 
     @Transactional
     public void updateCoordinate(Integer id, PlaceTileRequest request) throws NotValidMoveException {
-        MatchTile matchTile = this.matchTileService.findById(id);
-        Match match = matchTile.getMatch();
+        Tile tile = this.tileService.findById(id);
+        Match match = tile.getMatch();
         Player myPlayer = this.findMyPlayer(match.getId());
         match.isPlayerTurn(myPlayer);
-        List<MatchTile> matchTiles = this.matchTileService.findByMatchId(matchTile.getMatch().getId());
-        Tuple result = this.matchTileService.updateCoordinate(matchTiles, matchTile, match, myPlayer, request);
-        this.matchTileService.save(result.matchTile());
-        MatchTileDTO updatedTile = this.matchTileService.toDTO(result.matchTile());
-        this.eventPublisher.publishEvent(new MatchTileUpdatedEvent(updatedTile));
+        List<Tile> tiles = this.tileService.findByMatchId(tile.getMatch().getId());
+        Tuple result = this.tileService.updateCoordinate(tiles, tile, match, myPlayer, request);
+        this.tileService.save(result.tile());
+        TileDTO updatedTile = this.tileService.toDTO(result.tile());
+        this.eventPublisher.publishEvent(new TileUpdatedEvent(updatedTile));
         this.eventPublisher.publishEvent(new PlayersUpdatedEvent(updatedTile.getMatchId()));
         this.publishMatchUpdate(match);
     }
 
     @Transactional
-    public void createMultipleMatchTiles(Integer matchId) {
+    public void createMultipleTiles(Integer matchId) {
         Match match = this.matchService.findById(matchId);
-        List<MatchTile> matchTiles = this.matchTileService.createMultipleMatchTiles(match);
-        Collections.shuffle(matchTiles);
-        this.matchTileService.saveAll(matchTiles);
+        List<Tile> tiles = this.tileService.createMultipleTiles(match);
+        Collections.shuffle(tiles);
+        this.tileService.saveAll(tiles);
         this.eventPublisher.publishEvent(new MatchStartedEvent(matchId));
     }
 
-    public void broadcastMatchTileRotation(Integer id, Integer rotation) {
-        MatchTile matchTile = this.matchTileService.findById(id);
-        Match match = matchTile.getMatch();
+    public void broadcastTileRotation(Integer id, Integer rotation) {
+        Tile tile = this.tileService.findById(id);
+        Match match = tile.getMatch();
         Player myPlayer = this.findMyPlayer(match.getId());
         match.isPlayerTurn(myPlayer);
-        matchTile.setOrientation(rotation);
-        MatchTileDTO updatedTile = this.matchTileService.toDTO(matchTile);
+        tile.setOrientation(rotation);
+        TileDTO updatedTile = this.tileService.toDTO(tile);
         this.messagingTemplate.convertAndSend("/topic/tiles/rotation/" + updatedTile.getMatchId(), updatedTile);
     }
 
-    // SalmonMatch
+    // Salmon
     
     @Transactional
-    public void createSalmonMachesForPlayer(Integer playerId) {
+    public void createSalmonsForPlayer(Integer playerId) {
         Player player = this.playerService.findById(playerId);
-        List<SalmonMatch> salmonMatches = this.salmonMatchService.create(player);
-        this.salmonMatchService.saveAll(salmonMatches);
+        List<Salmon> salmons = this.salmonService.create(player);
+        this.salmonService.saveAll(salmons);
     }
 
     public record MoveRequest(
@@ -497,14 +497,14 @@ public class GameService {
         match.checkPhase(Phase.MOVING);
         match.isPlayerTurn(player);
 
-        List<MatchTile> matchTiles = this.matchTileService.findByMatchId(match.getId());
-        List<SalmonMatch> mySalmons = this.salmonMatchService.findAllFromPlayer(player.getId());
+        List<Tile> tiles = this.tileService.findByMatchId(match.getId());
+        List<Salmon> mySalmons = this.salmonService.findAllFromPlayer(player.getId());
 
         // 2. Movement logic to each move in the batch (without saving to DB yet, just updating memory)
         for (MoveRequest move : moves) {
             Boolean enterSpawn = Boolean.TRUE.equals(move.enterSpawn);
 
-            SalmonMatch currentSalmon = mySalmons.stream().filter(s -> s.getId().equals(move.salmonId)).findFirst()
+            Salmon currentSalmon = mySalmons.stream().filter(s -> s.getId().equals(move.salmonId)).findFirst()
                     .orElseThrow(() -> new NotValidMoveException("Salmon not found or not yours"));
 
             // If salmon died in a previous step of this same turn, we ignore the rest of its movements
@@ -513,18 +513,18 @@ public class GameService {
             Coordinate myCoordinate = currentSalmon.getCoordinate();
             Coordinate newCoordinate = new Coordinate(move.x, move.y);
 
-            MatchTile myTile = this.matchTileService.findMyTile(matchTiles, myCoordinate);
-            MatchTile toTravel = this.matchTileService.findMyTile(matchTiles, newCoordinate);
+            Tile myTile = this.tileService.findMyTile(tiles, myCoordinate);
+            Tile toTravel = this.tileService.findMyTile(tiles, newCoordinate);
 
             Integer energyUsed = 1;
             Coordinate newCoordinate2 = null;
-            MatchTile toTravel2 = null;
+            Tile toTravel2 = null;
 
             if (!enterSpawn) {
-                this.salmonMatchService.throwExceptionsInitial(myCoordinate, newCoordinate, player, toTravel);
+                this.salmonService.throwExceptionsInitial(myCoordinate, newCoordinate, player, toTravel);
                 // --- Movement logic equal to the one in updateCoordinate ---
                 if (myCoordinate == null) {
-                    CoordinateInteger aux = this.salmonMatchService.fromSea(toTravel, currentSalmon, matchTiles, newCoordinate, player);
+                    CoordinateInteger aux = this.salmonService.fromSea(toTravel, currentSalmon, tiles, newCoordinate, player);
                     newCoordinate2 = aux.coordinate();
                     energyUsed = aux.energyUsed();
                     toTravel2 = aux.toTravel();
@@ -532,13 +532,13 @@ public class GameService {
                 else if (Math.abs(myCoordinate.x() - newCoordinate.x()) <= 1 && Math.abs(myCoordinate.y() - newCoordinate.y()) <= 1) {
                     MoveContext data = new MoveContext(myTile, toTravel, myCoordinate, newCoordinate, currentSalmon, player);
                     if (toTravel.isFull()) {
-                        CoordinateInteger aux = this.salmonMatchService.fromGridFull(matchTiles, data);
+                        CoordinateInteger aux = this.salmonService.fromGridFull(tiles, data);
                         newCoordinate2 = aux.coordinate();
                         toTravel2 = aux.toTravel();
                         energyUsed = aux.energyUsed();
                     }
                     else
-                        energyUsed = this.salmonMatchService.fromGrid(data);
+                        energyUsed = this.salmonService.fromGrid(data);
                 }
                 else
                     throw new NotValidMoveException("You can only move from 1 to 1");
@@ -546,7 +546,7 @@ public class GameService {
             else {
                 match.checkEnterSpawn();
                 MoveContext data = new MoveContext(myTile, null, myCoordinate, newCoordinate, currentSalmon, player);
-                energyUsed = this.salmonMatchService.enterSpawnMovement(data);
+                energyUsed = this.salmonService.enterSpawnMovement(data);
                 newCoordinate2 = new Coordinate(1, 21);
             }
             // --- Apply results in memory (¡Without doing this.save() here!) ---
@@ -554,29 +554,29 @@ public class GameService {
             player.setEnergy(player.getEnergy() - energyUsed);
             // Sum and remove salmons from tiles so that the next step of the loop sees the updated board
             if (currentSalmon.isAlive() && !enterSpawn) {
-                MatchTile finalTile = toTravel2 != null ? toTravel2 : toTravel;
+                Tile finalTile = toTravel2 != null ? toTravel2 : toTravel;
                 finalTile.setSalmonsNumber(finalTile.getSalmonsNumber() + 1);
             }
         }
 
         // 3. Post movement actions (Herons)
         if (player.getEnergy() == 0) {
-            List<SalmonMatch> salmonsInRiver = mySalmons.stream().filter(s -> s.isOnRiver() && s.getCoordinate().y() < 20).toList();
-            this.salmonMatchService.herons(salmonsInRiver, matchTiles);
+            List<Salmon> salmonsInRiver = mySalmons.stream().filter(s -> s.isOnRiver() && s.getCoordinate().y() < 20).toList();
+            this.salmonService.herons(salmonsInRiver, tiles);
         }
 
-        this.batchSaveAndNotification(player, match, matchTiles, mySalmons);
+        this.batchSaveAndNotification(player, match, tiles, mySalmons);
     }
 
-    private void batchSaveAndNotification(Player player, Match match, List<MatchTile> matchTiles,
-            List<SalmonMatch> mySalmons) {
+    private void batchSaveAndNotification(Player player, Match match, List<Tile> tiles,
+            List<Salmon> mySalmons) {
         // 4. Batch saving to DB
         this.playerService.save(player);
-        List<SalmonMatch> salmonsToDelete = mySalmons.stream().filter(s -> !s.isAlive()).toList();
-        if (!salmonsToDelete.isEmpty()) this.salmonMatchService.deleteAll(salmonsToDelete);
-        List<SalmonMatch> mySalmonsToSave = mySalmons.stream().filter(SalmonMatch::isAlive).toList();
-        if (!mySalmonsToSave.isEmpty()) this.salmonMatchService.saveAll(mySalmonsToSave);
-        this.matchTileService.saveAll(matchTiles);
+        List<Salmon> salmonsToDelete = mySalmons.stream().filter(s -> !s.isAlive()).toList();
+        if (!salmonsToDelete.isEmpty()) this.salmonService.deleteAll(salmonsToDelete);
+        List<Salmon> mySalmonsToSave = mySalmons.stream().filter(Salmon::isAlive).toList();
+        if (!mySalmonsToSave.isEmpty()) this.salmonService.saveAll(mySalmonsToSave);
+        this.tileService.saveAll(tiles);
         this.matchService.save(match);
 
         // 5. Global WebSocket notifications (sent AFTER_COMMIT)
@@ -584,7 +584,7 @@ public class GameService {
         this.publishMatchUpdate(match);
         this.eventPublisher.publishEvent(new TilesAndSalmonsDeltaEvent(
                 match.getId(),
-                this.matchTileService.toDTOList(matchTiles),
-                this.salmonMatchService.toDTOList(mySalmons)));
+                this.tileService.toDTOList(tiles),
+                this.salmonService.toDTOList(mySalmons)));
     }
 }

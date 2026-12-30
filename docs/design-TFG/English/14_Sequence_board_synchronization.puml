@@ -34,10 +34,10 @@ View -> WSClient: addSubscription("/topic/tiles/rotation/{matchId}")
 
 == 2. Event Reception and Rendering ==
 
-Server -> WSClient: STOMP message: { matchTiles: [...], salmonMatches: [...] }
+Server -> WSClient: STOMP message: { tiles: [...], salmons: [...] }
 WSClient -> View: Invokes subscription callback
 
-View -> Utility: buildGridFromSnapshot(matchTiles, salmonMatches)
+View -> Utility: buildGridFromSnapshot(tiles, salmons)
 activate Utility
 note right of Utility
   Maps relative coordinates to board grid indices

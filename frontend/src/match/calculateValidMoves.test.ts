@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { calculateValidMoves } from './calculateValidMoves';
 import { GridCell, GRID_WIDTH, GRID_HEIGHT, coordToIndex } from './matchUtil';
 import { TileType } from '../interfaces/TileType';
-import SalmonMatch from '../interfaces/SalmonMatch';
+import Salmon from '../interfaces/Salmon';
 
 /**
  * NOTE: `above`, `left`, `right`, `directionEnergy`, `calculateMovementEnergy`, `fromSea*`
@@ -34,7 +34,7 @@ const makeGrid = (tiles: ReturnType<typeof makeTile>[]): GridCell[] => {
     return grid;
 };
 
-const makeSalmon = (x: number | null, y: number | null, playerId = 1): SalmonMatch =>
+const makeSalmon = (x: number | null, y: number | null, playerId = 1): Salmon =>
     ({ id: 1, playerId, salmonsNumber: 3, coordinate: x === null ? null : { x, y: y as number } } as any);
 
 const findMove = (moves: ReturnType<typeof calculateValidMoves>, x: number, y: number) =>

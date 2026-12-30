@@ -3,7 +3,7 @@
 * **Estado:** Aceptado
 * **Fecha:** Enero 2025
 * **Autores:** Ignacio Gutiérrez Serrera
-* **Contexto Técnico:** Backend Spring Boot 3 (`SalmonMatchService`, `MatchController`), Frontend React 18 (`calculateValidMoves.ts`, `Game.tsx`)
+* **Contexto Técnico:** Backend Spring Boot 3 (`SalmonService`, `MatchController`), Frontend React 18 (`calculateValidMoves.ts`, `Game.tsx`)
 
 ---
 
@@ -11,7 +11,7 @@
 
 En la implementación inicial del juego (etapa DP1), el desplazamiento de los bancos de salmones seguía un modelo **Per-Step (Paso a Paso síncrono)**:
 1. Cada jugador dispone de 5 puntos de energía por turno.
-2. Cada vez que el usuario hacía clic para mover un salmón una casilla (o saltar), el cliente enviaba una petición HTTP REST individual (`POST /api/v1/salmonMatches/move`) al servidor.
+2. Cada vez que el usuario hacía clic para mover un salmón una casilla (o saltar), el cliente enviaba una petición HTTP REST individual (`POST /api/v1/salmons/move`) al servidor.
 3. El backend validaba la casilla inmediata, descontaba la energía, persistía el estado en base de datos y devolvía la respuesta.
 4. Si un jugador realizaba 5 movimientos individuales en su turno, se emitían **5 peticiones HTTP síncronas sucesivas** y se ejecutaban **5 transacciones y escrituras independientes** en la base de datos por cada turno de juego.
 
@@ -35,7 +35,7 @@ Se decidió sustituir el modelo de micro-movimientos síncronos por un **paradig
 2. **Confirmación Atómica Transaccional en Servidor:**
    * Una vez consumidos los 5 puntos de energía (o agotados los movimientos legales posibles), el cliente envía una única petición atómica consolidada:
      ```http
-     PATCH /api/v1/salmonMatches/move-batch/{matchId}
+     PATCH /api/v1/salmons/move-batch/{matchId}
      Content-Type: application/json
      ```
    * El backend procesa todo el lote dentro de una única transacción `@Transactional`, valida la veracidad del camino frente a las reglas del tablero, aplica los peligros y persiste el resultado en bloque.

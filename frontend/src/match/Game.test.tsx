@@ -57,7 +57,7 @@ const mockPlayers = [
     { id: 1, userId: 10, name: "player1", color: "RED", energy: 3, points: 0, alive: true },
     { id: 2, userId: 11, name: "player2", color: "BLUE", energy: 3, points: 0, alive: true }
 ];
-const mockMatchTiles = [
+const mockTiles = [
     { id: 1, coordinate: null, orientation: 0, tileType: TileType.WATER },
     { id: 2, coordinate: { x: 1, y: 1 }, orientation: 0, capacity: 0, salmonsNumber: 0, tileType: TileType.WATER }
 ];
@@ -72,8 +72,8 @@ const setupFetchState = (overrides: Record<string, any> = {}) => {
     vi.mocked(useFetchState).mockImplementation((defaultVal: any, url: string | null) => {
         if (url?.includes("/api/v1/matches/")) return [overrides.match ?? mockMatch, vi.fn()];
         if (url?.includes("/api/v1/players/")) return [overrides.players ?? mockPlayers, vi.fn()];
-        if (url?.includes("/api/v1/matchTiles/")) return [overrides.matchTiles ?? mockMatchTiles, vi.fn()];
-        if (url?.includes("/api/v1/salmonMatches/")) return [overrides.salmons ?? mockSalmons, vi.fn()];
+        if (url?.includes("/api/v1/tiles/")) return [overrides.tiles ?? mockTiles, vi.fn()];
+        if (url?.includes("/api/v1/salmons/")) return [overrides.salmons ?? mockSalmons, vi.fn()];
         return [defaultVal, vi.fn()];
     });
 };
@@ -175,7 +175,7 @@ describe("Game Component", () => {
     });
 
     it.each(["BEAR", "JUMP"])("shows the rotate button for %s tiles during my turn in TILES phase", async (type) => {
-        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 999, tileType: type }, mockMatchTiles[1]] });
+        setupFetchState({ tiles: [{ ...mockTiles[0], id: 999, tileType: type }, mockTiles[1]] });
         render(<Game />);
         await waitFor(() => {
             expect(screen.getAllByRole("button", { name: /Rotate Tile/i })[0]).toBeInTheDocument();
@@ -183,14 +183,14 @@ describe("Game Component", () => {
     });
 
     it("does not show the rotate button for WATER tiles", async () => {
-        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 888, tileType: TileType.WATER }, mockMatchTiles[1]] });
+        setupFetchState({ tiles: [{ ...mockTiles[0], id: 888, tileType: TileType.WATER }, mockTiles[1]] });
         render(<Game />);
         await waitFor(() => expect(screen.getByText(/Game: Epic Game/i)).toBeInTheDocument());
         expect(screen.queryByRole("button", { name: /Rotate Tile/i })).not.toBeInTheDocument();
     });
 
     it("calls handleRotateTile when clicking the rotate button", async () => {
-        setupFetchState({ matchTiles: [{ ...mockMatchTiles[0], id: 999, tileType: TileType.BEAR }, mockMatchTiles[1]] });
+        setupFetchState({ tiles: [{ ...mockTiles[0], id: 999, tileType: TileType.BEAR }, mockTiles[1]] });
         render(<Game />);
         
         const rotateBtn = await screen.findByText("Rotate Tile");
@@ -258,7 +258,7 @@ describe("Game Component", () => {
     it("does not pass the turn when a salmon enters spawn", async () => {
         setupFetchState({
             match: { ...mockMatch, round: 6, phase: Phase.MOVING },
-            matchTiles: [
+            tiles: [
                 { id: 1, coordinate: { x: 1, y: 4 }, orientation: 0, capacity: 0, salmonsNumber: 1, tileType: TileType.WATER },
                 { id: 2, coordinate: { x: 1, y: 5 }, orientation: 0, capacity: 0, salmonsNumber: 0, tileType: TileType.WATER }
             ],
@@ -437,7 +437,7 @@ describe("Game Component", () => {
         render(<Game />);
         await waitFor(() => expect(placeCallback).toBeDefined());
 
-        placeCallback({ ...mockMatchTiles[1], id: 1, coordinate: { x: 0, y: 0 } });
+        placeCallback({ ...mockTiles[1], id: 1, coordinate: { x: 0, y: 0 } });
         expect(screen.getByText(/Game: Epic Game/i)).toBeInTheDocument();
     });
 
@@ -463,7 +463,7 @@ describe("Game Component", () => {
         render(<Game />);
         await waitFor(() => expect(mergeCallback).toBeDefined());
 
-        mergeCallback({ matchTiles: [mockMatchTiles[1]], salmonMatches: [{ ...mockSalmons[0], salmonsNumber: 2 }] });
+        mergeCallback({ tiles: [mockTiles[1]], salmons: [{ ...mockSalmons[0], salmonsNumber: 2 }] });
         expect(screen.getByText(/Game: Epic Game/i)).toBeInTheDocument();
     });
 
@@ -476,7 +476,7 @@ describe("Game Component", () => {
         render(<Game />);
         await waitFor(() => expect(snapshotCallback).toBeDefined());
 
-        snapshotCallback({ matchTiles: mockMatchTiles, salmonMatches: mockSalmons });
+        snapshotCallback({ tiles: mockTiles, salmons: mockSalmons });
         expect(screen.getByText(/Game: Epic Game/i)).toBeInTheDocument();
     });
 
