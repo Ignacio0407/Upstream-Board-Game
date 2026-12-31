@@ -27,7 +27,6 @@ import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
 import upstream.tile.Tile;
 import upstream.tile.TileService;
-import upstream.tile.TileService.Tuple;
 import upstream.tile.dto.TileCoordinateDTO;
 import upstream.tile.dto.TileDTO;
 import upstream.tile.dto.PlaceTileRequest;
@@ -431,15 +430,15 @@ public class GameService {
     // TileService
 
     @Transactional
-    public void updateCoordinate(Integer id, PlaceTileRequest request) throws NotValidMoveException {
+    public void placeTile(Integer id, PlaceTileRequest request) throws NotValidMoveException {
         Tile tile = this.tileService.findById(id);
         Match match = tile.getMatch();
         Player myPlayer = this.findMyPlayer(match.getId());
         match.isPlayerTurn(myPlayer);
-        List<Tile> tiles = this.tileService.findByMatchId(tile.getMatch().getId());
-        Tuple result = this.tileService.updateCoordinate(tiles, tile, match, myPlayer, request);
-        this.tileService.save(result.tile());
-        TileDTO updatedTile = this.tileService.toDTO(result.tile());
+        List<Tile> tiles = this.tileService.findByMatchIdWithCoordinate(match.getId());
+        Tile result = this.tileService.placeTile(tiles, tile, match, myPlayer, request);
+        this.tileService.save(result);
+        TileDTO updatedTile = this.tileService.toDTO(result);
         this.eventPublisher.publishEvent(new TileUpdatedEvent(updatedTile));
         this.eventPublisher.publishEvent(new PlayersUpdatedEvent(updatedTile.getMatchId()));
         this.publishMatchUpdate(match);

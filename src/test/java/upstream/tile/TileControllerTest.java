@@ -93,25 +93,25 @@ class TileControllerTest {
     @Test
     @DisplayName("PATCH /{id} - Happy Path (Update coordinates)")
     void shouldUpdateTileSuccessfully() throws Exception {
-        Map<String, Integer> updates = Map.of("x", 0, "y", 0);
+        Map<String, Integer> updates = Map.of("x", 0, "y", 0, "orientation", 0);
 
-        doNothing().when(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+        doNothing().when(gameService).placeTile(eq(1), any(PlaceTileRequest.class));
 
         mockMvc.perform(patch("/api/v1/tiles/{id}", 1)
                .contentType(MediaType.APPLICATION_JSON)
                .content(objectMapper.writeValueAsString(updates)))
                .andExpect(status().isOk());
 
-        verify(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+        verify(gameService).placeTile(eq(1), any(PlaceTileRequest.class));
     }
 
     @Test
     @DisplayName("PATCH /{id} - Negative Path (Position Occupied -> 409)")
     void shouldFailUpdateWhenPositionOccupied() throws Exception {
-        Map<String, Integer> updates = Map.of("x", 0, "y", 0);
+        Map<String, Integer> updates = Map.of("x", 0, "y", 0, "orientation", 0);
 
         doThrow(new ConflictException("Position occupied"))
-            .when(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+            .when(gameService).placeTile(eq(1), any(PlaceTileRequest.class));
 
         mockMvc.perform(patch("/api/v1/tiles/{id}", 1)
                .contentType(MediaType.APPLICATION_JSON)
@@ -122,10 +122,10 @@ class TileControllerTest {
     @Test
     @DisplayName("PATCH /{id} - Negative Path (Tile Not Found -> 404)")
     void shouldFailUpdateWhenTileNotFound() throws Exception {
-        Map<String, Integer> updates = Map.of("x", 1, "y", 1);
+        Map<String, Integer> updates = Map.of("x", 1, "y", 1, "orientation", 0);
 
         doThrow(new ResourceNotFoundException("Tile not found"))
-            .when(gameService).updateCoordinate(eq(1), any(PlaceTileRequest.class));
+            .when(gameService).placeTile(eq(1), any(PlaceTileRequest.class));
 
         mockMvc.perform(patch("/api/v1/tiles/{id}", 1)
                .contentType(MediaType.APPLICATION_JSON)
@@ -141,7 +141,7 @@ class TileControllerTest {
                .content("{ \"x\": 1, \"y\": }"))
                .andExpect(status().isBadRequest());
 
-        verify(gameService, never()).updateCoordinate(any(), any(PlaceTileRequest.class));
+        verify(gameService, never()).placeTile(any(), any(PlaceTileRequest.class));
     }
 
     // ── PATCH /{id}/rotate ────────────────────────────────────────────────────

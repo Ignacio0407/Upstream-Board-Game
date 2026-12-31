@@ -21,7 +21,7 @@ import lombok.Setter;
 @Entity
 @Getter
 @Setter
-@Table(name="salmonMatches")
+@Table(name="salmons")
 public class Salmon extends BaseEntity{
 
     @ManyToOne

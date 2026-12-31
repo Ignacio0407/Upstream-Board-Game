@@ -36,6 +36,10 @@ public class TileService extends BaseServiceWithDTO<Tile, TileDTO, Integer>{
         return this.tileRepository.findByMatchId(matchId);
     }
 
+    public List<Tile> findByMatchIdWithCoordinate(Integer matchId) {
+        return this.tileRepository.findByMatchIdAndCoordinateIsNotNull(matchId);
+    }
+
     public List<TileDTO> findByMatchIdAsDTO(Integer matchId) {
         return this.tileRepository.findByMatchIdAsDTO(matchId);
     }
@@ -104,45 +108,34 @@ public class TileService extends BaseServiceWithDTO<Tile, TileDTO, Integer>{
         return tiles.stream().filter(t -> t.getCoordinate() != null && t.getCoordinate().equals(myCoordinate)).findFirst().orElse(null);
     }
 
-    public record Tuple (Match match, Tile tile) {}
+    private boolean isNotYetPlaceable(Tile tile, Coordinate request) {
+        int round = tile.getMatch().getRound();
+        return round <= 1 && request.y() > round + 3;
+    }
+
+    private Boolean isEnterSpawnSlot (Tile tile, Coordinate request) {
+        return tile.getMatch().getRound().equals(6) && request.x().equals(1) && request.y().equals(5);
+    }
+
+    private void positionIsValid(Tile tile, Coordinate requestCoordinate) {
+        if (isNotYetPlaceable(tile, requestCoordinate) || isEnterSpawnSlot(tile, requestCoordinate))
+            throw new ConflictException("No se puede actualizar el Tile en esta ronda");
+    }
 
     @Transactional
-    public Tuple updateCoordinate(List<Tile> tiles, Tile tile, Match match, Player myPlayer, PlaceTileRequest request) throws NotValidMoveException {
-        if (request.orientation() != null) {
-            tile.setOrientation(request.orientation());
-        }
-
-        if (!Integer.valueOf(0).equals(request.y())) {
-            boolean hasSupport = tiles.stream().filter(t -> t.getCoordinate() != null)
-                .anyMatch(t -> t.getCoordinate().y().equals(request.y() - 1) && t.getCoordinate().x().equals(request.x()));
-
-            if (!hasSupport && !request.y().equals(1)) {
-                throw new ResourceNotFoundException("No se puede actualizar el Tile en esta ronda", "ID", tile.getId());
-            }
-        }
-        boolean positionOccupied = tiles.stream()
-        .anyMatch(t -> t.getCoordinate() != null && t.getCoordinate().x().equals(request.x()) && t.getCoordinate().y().equals(request.y()));
-        if (positionOccupied)
-            throw new ConflictException("Ya existe una Tile en las coordenadas especificadas.");
-
-        if((tile.getMatch().getRound().equals(0) && request.y() > 3) || (tile.getMatch().getRound().equals(1) && request.y() > 4)
-        || (tile.getMatch().getRound().equals(6) && request.x().equals(1) && request.y().equals(5)))
-            throw new ConflictException("No se puede actualizar el Tile en esta ronda");
-
-        if (request.x() != null && request.y() != null) {
-            tile.setCoordinate(new Coordinate(request.x(), request.y()));
-        }
-        return new Tuple(match, tile);
+    public Tile placeTile(List<Tile> tiles, Tile tile, Match match, Player myPlayer, PlaceTileRequest request) throws NotValidMoveException {
+        tile.setOrientation(request.orientation());
+        Coordinate requestCoordinate = new Coordinate(request.x(), request.y());
+        tiles.forEach(t -> t.positionIsOcccupied(requestCoordinate));
+        this.positionIsValid(tile, requestCoordinate);
+        tile.setCoordinate(requestCoordinate);
+        return tile;
     }
 
     private void createTile(Tile tile, TileType tileType, Match match, List<Tile> createdTiles) {
         tile.setTileType(tileType);
         tile.setMatch(match);
-        if (tileType == TileType.ROCK) {
-            if (match.getPlayersNumber() > 2) tile.setCapacity(match.getPlayersNumber()-1);
-            else tile.setCapacity(2);
-        }
-        else tile.setCapacity(match.getPlayersNumber());
+        tile.setCapacityWithGameLogic(match);
         tile.setOrientation(0);
         tile.setCoordinate(null);
         tile.setSalmonsNumber(0);

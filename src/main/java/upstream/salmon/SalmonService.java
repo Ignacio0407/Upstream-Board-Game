@@ -222,6 +222,7 @@ public class SalmonService extends BaseServiceWithDTO<Salmon, SalmonDTO, Integer
             energyUsed = loss.energyLoss();
             this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
             salmon.loseSalmons(loss.salmonLoss());
+            toTravel = this.eagleAction(salmon, toTravel);
         }
         return new CoordinateInteger(newCoordinate2, toTravel2, energyUsed);
     }

@@ -38,6 +38,10 @@ public record Coordinate(
         return this.getDirection(myCoordinate, "Not allowed movement");
     }
 
+    public Boolean isOutOfPosition (Integer round) {
+        return this.y() == (round - 8);
+    }
+
     public Direction getDirection(Coordinate myCoordinate, String errorMessage) {
         if (this.isAbove(myCoordinate)) return Direction.ABOVE;
         if (this.isLeftOf(myCoordinate)) return Direction.LEFT;

@@ -16,6 +16,7 @@ public record PlaceTileRequest(
     @Schema(description = "Row coordinate on grid (0 to 5)", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
     Integer y,
 
+    @NotNull(message = "Orientation is mandatory")
     @ValidNumber(min = 0, max = 5)
     @Schema(description = "Tile orientation (0 to 5 for hexagon rotation)", example = "0")
     Integer orientation

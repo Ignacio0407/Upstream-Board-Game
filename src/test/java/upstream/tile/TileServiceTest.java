@@ -23,7 +23,6 @@ import upstream.coordinate.Coordinate;
 import upstream.exceptions.ConflictException;
 import upstream.exceptions.ResourceNotFoundException;
 import upstream.match.Match;
-import upstream.tile.TileService.Tuple;
 import upstream.tile.dto.TileCoordinateDTO;
 import upstream.tile.dto.TileDTO;
 import upstream.tile.dto.PlaceTileRequest;
@@ -98,13 +97,13 @@ class TileServiceTest {
         }
 
         if (expectException) {
-            assertThatThrownBy(() -> tileService.updateCoordinate(existingTiles, tile, match, player, request))
+            assertThatThrownBy(() -> tileService.placeTile(existingTiles, tile, match, player, request))
                     .isInstanceOf(ConflictException.class)
                     .hasMessageContaining("No se puede actualizar el Tile en esta ronda");
         } else {
-            Tuple result = tileService.updateCoordinate(existingTiles, tile, match, player, request);
-            assertThat(result.tile().getCoordinate()).isEqualTo(new Coordinate(x, y));
-            assertThat(result.tile().getOrientation()).isZero();
+            Tile result = tileService.placeTile(existingTiles, tile, match, player, request);
+            assertThat(result.getCoordinate()).isEqualTo(new Coordinate(x, y));
+            assertThat(result.getOrientation()).isZero();
         }
     }
 
@@ -117,17 +116,18 @@ class TileServiceTest {
         Tile occupying = new Tile();
         occupying.setCoordinate(new Coordinate(1, 1));
 
-        assertThatThrownBy(() -> tileService.updateCoordinate(List.of(support, occupying), tile, match, player, request))
+        assertThatThrownBy(() -> tileService.placeTile(List.of(support, occupying), tile, match, player, request))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("Ya existe una Tile");
     }
 
     @Test
-    void shouldThrowWhenTileLacksSupportBelow() {
+    void shouldPlaceTileWhenThereIsNoSupportBelow() {
         PlaceTileRequest request = new PlaceTileRequest(1, 2, 0);
 
-        assertThatThrownBy(() -> tileService.updateCoordinate(List.of(tile), tile, match, player, request))
-                .isInstanceOf(ResourceNotFoundException.class);
+        Tile result = tileService.placeTile(List.of(), tile, match, player, request);
+
+        assertThat(result.getCoordinate()).isEqualTo(new Coordinate(1, 2));
     }
 
     // ── findMyTile ────────────────────────────────────────────────────────────

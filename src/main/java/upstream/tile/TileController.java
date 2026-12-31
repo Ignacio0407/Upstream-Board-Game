@@ -40,7 +40,7 @@ public class TileController extends BaseRestControllerWithDTO<Tile, TileDTO, Int
     
     @PatchMapping("/{id}")
     public ResponseEntity<TileDTO> updateTile(@PathVariable("id") Integer id, @Valid @RequestBody PlaceTileRequest request) {
-        this.gameService.updateCoordinate(id, request);
+        this.gameService.placeTile(id, request);
         return ResponseEntity.ok().build();
     }
 

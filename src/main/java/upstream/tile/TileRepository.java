@@ -24,6 +24,8 @@ public interface TileRepository extends BaseRepository<Tile, TileDTO, Integer>{
 
     List<Tile> findByMatchId(Integer matchId);
 
+    List<Tile> findByMatchIdAndCoordinateIsNotNull(Integer matchId);
+
     List<Tile> findByMatchIdAndCoordinateIsNull(Integer matchId);
 
     @Query("SELECT new upstream.tile.dto.TileDTO(t.id, t.capacity, t.orientation, t.salmonsNumber, t.coordinate, t.tileType, t.match.id) FROM Tile t WHERE t.match.id = :matchId")

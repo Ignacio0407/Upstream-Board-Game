@@ -56,7 +56,6 @@ import upstream.match.dto.CreateMatchRequest;
 import upstream.match.dto.MatchDTO;
 import upstream.tile.Tile;
 import upstream.tile.TileService;
-import upstream.tile.TileService.Tuple;
 import upstream.tile.dto.TileCoordinateDTO;
 import upstream.tile.dto.TileDTO;
 import upstream.tile.dto.PlaceTileRequest;
@@ -868,7 +867,7 @@ class GameServiceTest {
 
             PlaceTileRequest request = new PlaceTileRequest(1, 2, 0);
 
-            assertThatThrownBy(() -> gameService.updateCoordinate(1, request))
+            assertThatThrownBy(() -> gameService.placeTile(1, request))
                     .isInstanceOf(NotValidMoveException.class)
                     .hasMessageContaining("It is not your turn!");
         }
@@ -884,12 +883,12 @@ class GameServiceTest {
 
             when(tileService.findById(1)).thenReturn(tile);
             stubAuthenticatedUser("User1", user1, player1);
-            when(tileService.findByMatchId(1)).thenReturn(List.of(tile));
-            when(tileService.updateCoordinate(List.of(tile), tile, match, player1, request))
-                    .thenReturn(new Tuple(match, tile));
+            when(tileService.findByMatchIdWithCoordinate(1)).thenReturn(List.of());
+            when(tileService.placeTile(List.of(), tile, match, player1, request))
+                    .thenReturn(tile);
             when(tileService.toDTO(tile)).thenReturn(dto);
 
-            gameService.updateCoordinate(1, request);
+            gameService.placeTile(1, request);
 
             verify(tileService).save(tile);
             verify(eventPublisher).publishEvent(new TileUpdatedEvent(dto));

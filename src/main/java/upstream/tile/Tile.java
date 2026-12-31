@@ -1,6 +1,7 @@
 package upstream.tile;
 
 import upstream.coordinate.Coordinate;
+import upstream.exceptions.ConflictException;
 import upstream.match.Match;
 import upstream.model.BaseEntity;
 import upstream.validation.ValidNumber;
@@ -19,7 +20,7 @@ import lombok.Setter;
 @Entity
 @Getter
 @Setter
-@Table(name="match_tile")
+@Table(name="tiles")
 public class Tile extends BaseEntity {
 
     @ValidNumber(min=0, max=5)
@@ -41,12 +42,20 @@ public class Tile extends BaseEntity {
     @ManyToOne
     Match match;
 
+    public void setCapacityWithGameLogic (Match match) {
+        if (this.getTileType().equals(TileType.ROCK)) {
+            if (match.getPlayersNumber() > 2) this.setCapacity(match.getPlayersNumber()-1);
+            else this.setCapacity(2);
+        }
+        else this.setCapacity(match.getPlayersNumber());
+    }
+
     public boolean isFull () {
         return this.getSalmonsNumber() >= this.getCapacity();
     }
 
     public Tile eagleToWater() {
-        this.tileType = TileType.WATER;
+        this.setTileType(TileType.WATER);
         return this;
     }
 
@@ -73,6 +82,12 @@ public class Tile extends BaseEntity {
 
     public Boolean isHeron() {
         return TileType.HERON.equals(tileType);
+    }
+
+    public void positionIsOcccupied(Coordinate requestCoordinate) {
+        Boolean positionOccupied = requestCoordinate.equals(this.getCoordinate());
+        if (positionOccupied)
+            throw new ConflictException("Ya existe una Tile en las coordenadas especificadas.");
     }
 
     public record EnergyAndSalmonLoss (Integer energyLoss, Integer salmonLoss) {
