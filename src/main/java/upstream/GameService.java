@@ -324,24 +324,15 @@ public class GameService {
         List<Salmon> salmonsInSpawn = this.salmonService.findFromGameInSpawn(id);
          Map<Player, List<Salmon>> playerSalmonsInSpawn = salmonsInSpawn.stream()
         .collect(Collectors.groupingBy(s -> s.getPlayer()));
-
         // 1. Calculate game scores
         List<User> updatedUsers = this.calculateFinalScore(players, playerSalmonsInSpawn);
-
         // 2. Determine the winner
         this.matchService.findWinner(match, players, playerSalmonsInSpawn);
-
         // 3. Persist users and players
         this.playerService.saveAll(players);
         this.userService.saveAll(updatedUsers);
-
         // 4. Evaluate achievements
-        for (Player p : players) {
-            if (p.getUserPlayer() != null) {
-                this.userAchievementService.checkAndUnlockAchievements(p.getUserPlayer().getId());
-            }
-        }
-
+        this.userAchievementService.unlockAchievements(updatedUsers);
         match.setFinalScoreCalculated(true);
         return this.matchService.toDTO( this.matchService.save(match));
     }
@@ -521,7 +512,7 @@ public class GameService {
 
             if (!enterSpawn) {
                 this.salmonService.throwExceptionsInitial(myCoordinate, newCoordinate, player, toTravel);
-                // --- Movement logic equal to the one in updateCoordinate ---
+                // --- Movement logic equal to the one in placeTile ---
                 if (myCoordinate == null) {
                     CoordinateInteger aux = this.salmonService.fromSea(toTravel, currentSalmon, tiles, newCoordinate, player);
                     newCoordinate2 = aux.coordinate();

@@ -19,7 +19,7 @@ import upstream.user.UserService;
 @Service
 public class UserAchievementService extends BaseService<UserAchievement,Integer>{
 
-    UserAchievementRepository userAchievementRepository;
+    UserAchievementRepository repo;
     UserService userService;
     AchievementService achievementService;
     private final AchievementUnlocker achievementUnlocker;
@@ -27,7 +27,7 @@ public class UserAchievementService extends BaseService<UserAchievement,Integer>
     @Autowired
     public UserAchievementService( UserAchievementRepository userAchievementRepository, @Lazy UserService userService, @Lazy AchievementService achievementService, AchievementUnlocker achievementUnlocker) {
         super(userAchievementRepository);
-        this.userAchievementRepository = userAchievementRepository;
+        this.repo = userAchievementRepository;
         this.userService = userService;
         this.achievementService = achievementService;
         this.achievementUnlocker = achievementUnlocker;
@@ -37,29 +37,25 @@ public class UserAchievementService extends BaseService<UserAchievement,Integer>
         if (userId == null) {
             throw new ResourceNotFoundException("User ID cannot be null.");
         }
-        return this.userAchievementRepository.findByUserId(userId);
+        return this.repo.findByUserId(userId);
     }
 
     public UserAchievement findByUserandAchievement(User user, Achievement achievement) throws ResourceNotFoundException {
         if (user == null || achievement == null) {
             throw new ResourceNotFoundException("Neither user nor achievement can be null.");
         }
-        return this.userAchievementRepository.findByUserIdAndAchievementId(user.getId(), achievement.getId());
+        return this.repo.findByUserIdAndAchievementId(user.getId(), achievement.getId());
     }
 
-    @Transactional
-    public void checkAndUnlockAchievements(Integer userId) {
-        User user = this.userService.findById(userId);
+    public void unlockAchievements(List<User> users) {
         List<Achievement> achievements = this.achievementService.findAll();
-        List<Integer> currentAchievements = this.findByUserId(userId).stream().map(ua -> ua.getAchievement().getId()).toList();
         List<UserAchievement> toSave = new ArrayList<>();
-        
-        for(Achievement a:achievements) {
-            boolean alreadyAchieved = currentAchievements.stream().anyMatch(ua -> ua.equals(a.getId()));
-            
-            if(!alreadyAchieved && this.achievementUnlocker.checkUnlock(user, a)) {
-                UserAchievement ua = new UserAchievement(user, a);
-                toSave.add(ua);
+        for(User user:users) {
+            List<Integer> currentAchievements = this.repo.findAchievementIdsByUserId(user.getId());
+            for(Achievement a:achievements) {
+                Boolean alreadyAchieved = currentAchievements.stream().anyMatch(ua -> ua.equals(a.getId()));
+                if(!alreadyAchieved && this.achievementUnlocker.checkUnlock(user, a))
+                    toSave.add(new UserAchievement(user, a));
             }
         }
         this.saveAll(toSave);
@@ -76,8 +72,14 @@ public class UserAchievementService extends BaseService<UserAchievement,Integer>
     }
 
     @Transactional
+    public void unlockAchievements(Integer userId) {
+        List<User> user = List.of(this.userService.findById(userId));
+        this.unlockAchievements(user);
+    }
+
+    @Transactional
 	public List<Achievement> findUserAchievements(Integer userId) {
-		this.checkAndUnlockAchievements(userId);
+		this.unlockAchievements(userId);
 		return this.findByUserId(userId).stream().map(ua -> ua.getAchievement()).toList();
 	}
 }

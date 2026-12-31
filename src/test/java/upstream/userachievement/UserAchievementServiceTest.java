@@ -7,7 +7,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -89,12 +88,11 @@ class UserAchievementServiceTest {
 
         when(userService.findById(1)).thenReturn(user);
         when(achievementService.findAll()).thenReturn(List.of(a1, a2, a3));
-        when(userAchievementRepository.findByUserId(1))
-                .thenReturn(new ArrayList<>(List.of(new UserAchievement(user, a1))));
+        when(userAchievementRepository.findAchievementIdsByUserId(1)).thenReturn(List.of(101));
         when(achievementUnlocker.checkUnlock(user, a2)).thenReturn(true);
         when(achievementUnlocker.checkUnlock(user, a3)).thenReturn(false);
 
-        userAchievementService.checkAndUnlockAchievements(1);
+        userAchievementService.unlockAchievements(1);
 
         verify(userAchievementRepository).saveAll(listCaptor.capture());
         List<UserAchievement> saved = listCaptor.getValue();
@@ -109,10 +107,10 @@ class UserAchievementServiceTest {
 
         when(userService.findById(1)).thenReturn(user);
         when(achievementService.findAll()).thenReturn(List.of(a1));
-        when(userAchievementRepository.findByUserId(1)).thenReturn(Collections.emptyList());
+        when(userAchievementRepository.findAchievementIdsByUserId(1)).thenReturn(Collections.emptyList());
         when(achievementUnlocker.checkUnlock(user, a1)).thenReturn(false);
 
-        userAchievementService.checkAndUnlockAchievements(1);
+        userAchievementService.unlockAchievements(1);
 
         verify(userAchievementRepository).saveAll(listCaptor.capture());
         assertThat(listCaptor.getValue()).isEmpty();
@@ -125,10 +123,9 @@ class UserAchievementServiceTest {
 
         when(userService.findById(1)).thenReturn(user);
         when(achievementService.findAll()).thenReturn(List.of(a1));
-        when(userAchievementRepository.findByUserId(1))
-                .thenReturn(List.of(new UserAchievement(user, a1)));
+        when(userAchievementRepository.findAchievementIdsByUserId(1)).thenReturn(List.of(101));
 
-        userAchievementService.checkAndUnlockAchievements(1);
+        userAchievementService.unlockAchievements(1);
 
         verify(achievementUnlocker, never()).checkUnlock(any(), any());
     }
@@ -177,6 +174,7 @@ class UserAchievementServiceTest {
 
         when(userService.findById(1)).thenReturn(user);
         when(achievementService.findAll()).thenReturn(List.of(a));
+        when(userAchievementRepository.findAchievementIdsByUserId(1)).thenReturn(List.of());
         when(userAchievementRepository.findByUserId(1)).thenReturn(List.of(ua));
 
         List<Achievement> result = userAchievementService.findUserAchievements(1);
