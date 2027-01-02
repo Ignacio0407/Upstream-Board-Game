@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -202,33 +201,21 @@ class TileEntityTest {
                 arguments(tile(TileType.BEAR, 3), null, EnergyAndSalmonLoss.NORMAL),
                 arguments(tile(TileType.JUMP, 5), tile(TileType.JUMP, 2), EnergyAndSalmonLoss.JUMP_ONLY),
                 arguments(tile(TileType.JUMP, 5), tile(TileType.BEAR, 3), EnergyAndSalmonLoss.BEAR_WITH_JUMP),
-                arguments(tile(TileType.BEAR, 0), tile(TileType.BEAR, 3), new EnergyAndSalmonLoss(2, 2))
+                arguments(tile(TileType.BEAR, 0), tile(TileType.BEAR, 3), new EnergyAndSalmonLoss(2, 2)),
+                arguments(tile(TileType.BEAR, 0), tile(TileType.BEAR, 0), new EnergyAndSalmonLoss(2, 2)),
+                arguments(tile(TileType.JUMP, 1), tile(TileType.BEAR, 0), new EnergyAndSalmonLoss(2, 1)),
+                arguments(tile(TileType.BEAR, 2), tile(TileType.BEAR, 3), new EnergyAndSalmonLoss(2, 2)),
+                arguments(tile(TileType.BEAR, 2), tile(TileType.JUMP, 2), new EnergyAndSalmonLoss(2, 1)),
+                arguments(tile(TileType.BEAR, 2), tile(TileType.BEAR, 0), EnergyAndSalmonLoss.NORMAL)
             );
         }
 
         @ParameterizedTest(name = "case {index}: expected {2}")
         @MethodSource("moves")
-        @DisplayName("Combines origin exit and destination entry")
-        void calculateMoveLoss_combinesExitAndEntry(
+        @DisplayName("Counts Bear losses on both tiles whenever the move jumps")
+        void calculateMoveLoss_countsBearLossesWhenJumping(
                 Tile toTravel, Tile origin, EnergyAndSalmonLoss expected) {
             assertEquals(expected, Tile.calculateMoveLoss(toTravel, origin, Direction.ABOVE));
-        }
-
-        @ParameterizedTest(name = "({0},{1}) + ({2},{3}) = ({4},{5})")
-        @CsvSource({
-            "1,0, 1,0, 1,0",
-            "1,0, 2,0, 2,0",
-            "2,0, 2,1, 2,1",
-            "2,1, 2,1, 2,2"
-        })
-        @DisplayName("combine takes the max energy and adds the salmon loss")
-        void combine_takesMaxEnergyAndAddsSalmonLoss(int e1, int s1, int e2, int s2, int energy, int salmon) {
-            EnergyAndSalmonLoss a = new EnergyAndSalmonLoss(e1, s1);
-            EnergyAndSalmonLoss b = new EnergyAndSalmonLoss(e2, s2);
-            EnergyAndSalmonLoss expected = new EnergyAndSalmonLoss(energy, salmon);
-
-            assertEquals(expected, a.combine(b));
-            assertEquals(expected, b.combine(a));
         }
 
         @Test

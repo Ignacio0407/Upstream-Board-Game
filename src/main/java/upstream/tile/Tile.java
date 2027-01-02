@@ -104,9 +104,6 @@ public class Tile extends BaseEntity {
         public static final EnergyAndSalmonLoss JUMP_ONLY = new EnergyAndSalmonLoss(2, 0);
         public static final EnergyAndSalmonLoss BEAR_WITH_JUMP = new EnergyAndSalmonLoss(2, 1);
 
-        public EnergyAndSalmonLoss combine(EnergyAndSalmonLoss other) {
-            return new EnergyAndSalmonLoss(Math.max(this.energyLoss, other.energyLoss), this.salmonLoss + other.salmonLoss);
-        }
     }
 
     public enum Direction {
@@ -143,7 +140,13 @@ public class Tile extends BaseEntity {
     public static EnergyAndSalmonLoss calculateMoveLoss(Tile toTravel, Tile myTile, Direction dir) {
         EnergyAndSalmonLoss exit = myTile != null ? myTile.exitLoss(dir) : EnergyAndSalmonLoss.NORMAL;
         EnergyAndSalmonLoss enter = toTravel != null ? toTravel.enterLoss(dir) : EnergyAndSalmonLoss.NORMAL;
-        return exit.combine(enter);
+        int energyLoss = Math.max(exit.energyLoss(), enter.energyLoss());
+        boolean isJump = energyLoss > EnergyAndSalmonLoss.NORMAL.energyLoss();
+        int salmonLoss = isJump
+                ? (myTile != null && myTile.isBear() ? 1 : 0)
+                    + (toTravel != null && toTravel.isBear() ? 1 : 0)
+                : 0;
+        return new EnergyAndSalmonLoss(energyLoss, salmonLoss);
     }
 
 }
