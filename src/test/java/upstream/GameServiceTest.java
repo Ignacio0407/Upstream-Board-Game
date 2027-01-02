@@ -978,8 +978,7 @@ class GameServiceTest {
             match.setActualPlayer(player1);
 
             realSalmonService = new SalmonService(
-                    salmonRepository, salmonMapper, playerService,
-                    tileService, messagingTemplate);
+                    salmonRepository, salmonMapper, tileService, messagingTemplate);
             batchGameService = new GameService(
                     matchService, playerService, tileService, realSalmonService,
                     userService, userAchievementService, messagingTemplate, eventPublisher);
@@ -1146,6 +1145,7 @@ class GameServiceTest {
 
                 assertThat(salmon.getCoordinate()).isEqualTo(new Coordinate(1, 0));
                 assertThat(player1.getEnergy()).isEqualTo(4);
+                verify(playerService).throwExceptionNotEnoughEnergy(player1, 1);
             }
 
             @Test
@@ -1253,8 +1253,7 @@ class GameServiceTest {
                 List<MoveRequest> moves = List.of(new MoveRequest(1, 1, 2, false));
 
                 assertThatThrownBy(() -> batchGameService.updateCoordinateBatch(1, moves))
-                        .isInstanceOf(NotValidMoveException.class)
-                        .hasMessageContaining("The tile is full and you don't have enough energy to jump!");
+                        .isInstanceOf(InsufficientEnergyException.class);
             }
 
             @Test
@@ -1348,6 +1347,19 @@ class GameServiceTest {
 
                 assertThat(myTile.getSalmonsNumber()).isZero();
                 verify(tileService).saveAll(List.of(myTile));
+            }
+
+            @Test
+            @DisplayName("Should decrement source tile salmon count when entering spawn from beyond one step")
+            void shouldRemoveSalmonFromSourceTileWhenEnteringSpawnFromFarAway() {
+                salmon.setCoordinate(new Coordinate(1, 2));
+                Tile myTile = water(1, 2);
+                myTile.setSalmonsNumber(1);
+                stubBatch(salmon, List.of(myTile));
+
+                batchGameService.updateCoordinateBatch(1, List.of(new MoveRequest(1, 1, 5, true)));
+
+                assertThat(myTile.getSalmonsNumber()).isZero();
             }
         }
 

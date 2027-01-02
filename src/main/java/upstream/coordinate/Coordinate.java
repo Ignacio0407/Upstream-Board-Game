@@ -30,6 +30,13 @@ public record Coordinate(
             && this.x().equals(mine.x() + 1);
     }
 
+    public boolean isAdjacent(Coordinate mine) {
+        return mine != null && this.x() != null && this.y() != null
+            && mine.x() != null && mine.y() != null
+            && Math.abs(this.x() - mine.x()) <= 1
+            && Math.abs(this.y() - mine.y()) <= 1;
+    }
+
     public Coordinate distanceTo(Coordinate mine) {
         return new Coordinate((this.x() - mine.x()), (this.y() - mine.y()));
     }

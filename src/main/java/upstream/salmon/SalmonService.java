@@ -10,7 +10,6 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import upstream.coordinate.Coordinate;
-import upstream.exceptions.InsufficientEnergyException;
 import upstream.exceptions.NotValidMoveException;
 import upstream.match.Match;
 import upstream.tile.Tile;
@@ -19,7 +18,6 @@ import upstream.tile.Tile.EnergyAndSalmonLoss;
 import upstream.tile.TileService;
 import upstream.model.BaseServiceWithDTO;
 import upstream.player.Player;
-import upstream.player.PlayerService;
 import upstream.salmon.dto.SalmonCoordinateDTO;
 import upstream.salmon.dto.SalmonDTO;
 
@@ -28,31 +26,28 @@ public class SalmonService extends BaseServiceWithDTO<Salmon, SalmonDTO, Integer
 
     SalmonRepository salmonRepository;
     public SalmonMapper salmonMapper;
-    PlayerService playerService;
     TileService tileService;
     SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    public SalmonService(SalmonRepository salmonRepository, SalmonMapper salmonMapper,  PlayerService playerService,  TileService tileService, SimpMessagingTemplate messagingTemplate) {
+    public SalmonService(SalmonRepository salmonRepository, SalmonMapper salmonMapper, TileService tileService, SimpMessagingTemplate messagingTemplate) {
         super(salmonRepository, salmonMapper);
         this.salmonRepository = salmonRepository;
         this.salmonMapper = salmonMapper;
-        this.playerService = playerService;
         this.tileService = tileService;
         this.messagingTemplate = messagingTemplate;
     }
 
     public record MoveContext(
         Tile myTile, Tile toTravel, Coordinate myCoordinate, Coordinate newCoordinate,
-        Salmon salmon, Player player) {}
+        Salmon salmon) {}
 
     private Tile toWater(Tile tile) {
         return tile.eagleToWater();
     }
 
-    private Tile eagleAction(Salmon salmon, Tile tile) {
+    private Tile eagleAction(Tile tile) {
         if (tile.isEagle()) {
-            salmon.loseSalmon();
             tile = this.toWater(tile);
         }
         return tile;
@@ -156,45 +151,19 @@ public class SalmonService extends BaseServiceWithDTO<Salmon, SalmonDTO, Integer
         return salmons;
     }
 
-    public void throwExceptionsInitial(Coordinate myCoordinate, Coordinate newCoordinate, Player player, Tile toTravel) {
+    public void throwExceptionsInitial(Coordinate myCoordinate, Coordinate newCoordinate) {
         if(myCoordinate != null && myCoordinate.equals(newCoordinate)) throw new NotValidMoveException("You cannot go to where yo already are");
-        if (player.noEnergy()) throw new InsufficientEnergyException("Not enough energy for that move");
         if (myCoordinate == null && !newCoordinate.y().equals(0)) throw new NotValidMoveException("You can only advance from 1 to 1");
-        if (player.getEnergy() < 3 && toTravel.isFull()) throw new NotValidMoveException("The tile is full and you don't have enough energy to jump!");
     }
 
-    public void throwExceptionsGrid (Coordinate distance, Coordinate myCoordinate, Coordinate newCoordinate, Tile toTravel, Player player) {
+    public void throwExceptionsGrid (Coordinate distance, Coordinate myCoordinate, Coordinate newCoordinate) {
         if(distance.y() < 0) throw new NotValidMoveException("You can only move forward");
         if(myCoordinate.y().equals(newCoordinate.y()) && myCoordinate.x().equals(1)) throw new NotValidMoveException("You can only move forward");
         if(List.of(0, 2).contains(myCoordinate.x()) && Math.abs(distance.x()) == 1 && Math.abs(distance.y()) == 1) throw new NotValidMoveException("Not allowed movement");
-        if (player.getEnergy() < 3 && toTravel.isFull()) {
-            throw new NotValidMoveException("The tile is full and you don't have enough energy to jump!");
-        }
-    }
-
-    public Tile handleTileFull(Coordinate newCoordinate, Salmon salmon, Tile myTile,
-        Tile toTravel, List<Tile> tiles, Integer x) {
-        Coordinate newCoordinate2 = newCoordinateToTravel(newCoordinate, x, 1);
-        Tile toTravel2 = this.tileService.findMyTile(tiles, newCoordinate2);
-        if (toTravel2 == null) throw new NotValidMoveException("You cannot go to the tile or it has not still been placed!");
-        if (toTravel2.isFull()) throw new NotValidMoveException("The destination tile and the next are full!");
-
-        int salmonLoss = 0;
-        if ((myTile != null && myTile.isBear())) salmonLoss++;
-        if (toTravel.isBear()) salmonLoss++;
-        if (toTravel2.isBear()) salmonLoss++;
-        toTravel2 = this.eagleAction(salmon, toTravel2);
-        salmon.loseSalmons(salmonLoss);
-        return toTravel2;
-    }
-
-    public Coordinate newCoordinateToTravel(Coordinate newCoordinate, Integer x, Integer y) {
-        return new Coordinate(newCoordinate.x()+x, newCoordinate.y() + y);
     }
 
     public void herons(List<Salmon> salmonsFromPlayer, List<Tile> tiles) {
-        List<Tile> herons = tiles.stream()
-            .filter(t -> t.isHeron() && t.isPlaced()).toList();
+        List<Tile> herons = tiles.stream().filter(t -> t.isHeron() && t.isPlaced()).toList();
         Map<Coordinate, List<Salmon>> salmonsByCoord = salmonsFromPlayer.stream().collect(Collectors.groupingBy(Salmon::getCoordinate));
         for (Tile heron : herons) {
             List<Salmon> salmonsHere = salmonsByCoord.get(heron.getCoordinate());
@@ -206,67 +175,76 @@ public class SalmonService extends BaseServiceWithDTO<Salmon, SalmonDTO, Integer
         }
     }
 
-    public record CoordinateInteger(Coordinate coordinate, Tile toTravel, Integer energyUsed) {}
+    public Salmon findMySalmon(List<Salmon> mySalmons, Integer salmonId) {
+        return mySalmons.stream().filter(s -> s.getId().equals(salmonId)).findFirst()
+                    .orElseThrow(() -> new NotValidMoveException("Salmon not found or not yours"));
+    }
 
-    public CoordinateInteger fromSea(Tile toTravel, Salmon salmon, List<Tile> tiles, Coordinate newCoordinate, Player player) {
-        Tile toTravel2 = null;
-        Coordinate newCoordinate2 = null;
-        Integer energyUsed = 1;
+    public record CoordinateInteger(Coordinate coordinate, Tile toTravel, Integer energyUsed, Integer salmonLoss) {}
 
+    public CoordinateInteger handleTileFull(Coordinate newCoordinate, Tile myTile,
+        Tile toTravel, List<Tile> tiles, Integer x) {
+        Coordinate newCoordinate2 = newCoordinateToTravel(newCoordinate, x, 1);
+        Tile toTravel2 = this.tileService.findMyTile(tiles, newCoordinate2);
+        if (toTravel2 == null) throw new NotValidMoveException("You cannot go to the tile or it has not still been placed!");
+        if (toTravel2.isFull()) throw new NotValidMoveException("The destination tile and the next are full!");
+
+        int salmonLoss = 0;
+        if ((myTile != null && myTile.isBear())) salmonLoss++;
+        if (toTravel.isBear()) salmonLoss++;
+        if (toTravel2.isBear()) salmonLoss++;
+        if (toTravel2.isEagle()) salmonLoss++;
+        toTravel2 = this.eagleAction(toTravel2);
+        return new CoordinateInteger(newCoordinate2, toTravel2, 3, salmonLoss);
+    }
+
+    public Coordinate newCoordinateToTravel(Coordinate newCoordinate, Integer x, Integer y) {
+        return new Coordinate(newCoordinate.x()+x, newCoordinate.y() + y);
+    }
+
+    public CoordinateInteger fromSea(Tile toTravel, List<Tile> tiles, Coordinate newCoordinate) {
         if (toTravel.isFull()) {
-            toTravel2 = this.handleTileFull(newCoordinate, salmon, null, toTravel, tiles, 0);
-            return new CoordinateInteger(newCoordinateToTravel(newCoordinate, 0, 1), toTravel2, 3);
+            return this.handleTileFull(newCoordinate, null, toTravel, tiles, 0);
         }
-        else {
-            EnergyAndSalmonLoss loss = toTravel.enterLoss(Direction.ABOVE);
-            energyUsed = loss.energyLoss();
-            this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
-            salmon.loseSalmons(loss.salmonLoss());
-            toTravel = this.eagleAction(salmon, toTravel);
-        }
-        return new CoordinateInteger(newCoordinate2, toTravel2, energyUsed);
+        int salmonLoss = toTravel.isEagle() ? 1 : 0;
+        EnergyAndSalmonLoss loss = toTravel.enterLoss(Direction.ABOVE);
+        salmonLoss += loss.salmonLoss();
+        toTravel = this.eagleAction(toTravel);
+        Integer energyUsed = loss.energyLoss();
+        return new CoordinateInteger(newCoordinate, toTravel, energyUsed, salmonLoss);
     }
 
     public CoordinateInteger fromGridFull(List<Tile> tiles, MoveContext data) {
-        if (null != data.myCoordinate().x()) {
-            Integer dx = data.newCoordinate().getDirection(data.myCoordinate(),
-            "The destination tile is full and there are none to jump to!").dx;
-
-            Tile nextToTravel = handleTileFull(data.newCoordinate(), data.salmon(), data.myTile(), data.toTravel(), tiles, dx);
-            Coordinate nextCoordinate = newCoordinateToTravel(data.newCoordinate(), dx, 1);
-            this.playerService.throwExceptionNotEnoughEnergy(data.player(), 3);
-            data.myTile().removeSalmon();
-            return new CoordinateInteger(nextCoordinate, nextToTravel, 3);
-        }
-        throw new IllegalStateException("Move from full tile couldn't be calculated");
+        Integer dx = data.newCoordinate().getDirection(data.myCoordinate(),
+        "The destination tile is full and there are none to jump to!").dx;
+        return this.handleTileFull(data.newCoordinate(), data.myTile(), data.toTravel(), tiles, dx);
     }
 
-    public Integer fromGrid(MoveContext data) {
+    public CoordinateInteger fromGrid(List<Tile> tiles, MoveContext data) {
         Coordinate distance = data.newCoordinate().distanceTo(data.myCoordinate());
         Tile toTravel = data.toTravel();
-        this.throwExceptionsGrid(distance, data.myCoordinate(), data.newCoordinate(), toTravel, data.player());
-
+        this.throwExceptionsGrid(distance, data.myCoordinate(), data.newCoordinate());
+        if (toTravel.isFull()) {
+            return this.fromGridFull(tiles, data);
+        }
         Direction direction = data.newCoordinate().getDirection(data.myCoordinate());
-        toTravel = this.eagleAction(data.salmon(), toTravel);
+        int salmonLoss = toTravel.isEagle() ? 1 : 0;
+        toTravel = this.eagleAction(toTravel);
         EnergyAndSalmonLoss loss = Tile.calculateMoveLoss(toTravel, data.myTile(), direction);
         Integer energyUsed = loss.energyLoss();
-        this.playerService.throwExceptionNotEnoughEnergy(data.player(), energyUsed);
-        data.salmon().loseSalmons(loss.salmonLoss());
-        data.myTile().removeSalmon();
-        return energyUsed;
+        salmonLoss += loss.salmonLoss();
+        return new CoordinateInteger(data.newCoordinate(), toTravel, energyUsed, salmonLoss);
     }
 
-    public Integer enterSpawnMovement(MoveContext data) {
+    public EnergyAndSalmonLoss enterSpawnMovement(MoveContext data) {
         Integer energyUsed = 1;
-
-        if (Math.abs(data.myCoordinate().x() - data.newCoordinate().x()) <= 1 && Math.abs(data.myCoordinate().y() - data.newCoordinate().y()) <= 1) {
+        Integer salmonLoss = 0;
+        if (data.newCoordinate().isAdjacent(data.myCoordinate())) {
             Direction direction = data.newCoordinate().getDirection(data.myCoordinate());
             EnergyAndSalmonLoss loss = Tile.calculateMoveLoss(null, data.myTile(), direction);
             energyUsed = loss.energyLoss();
-            data.salmon().loseSalmons(loss.salmonLoss());
-            data.myTile().removeSalmon();
+            salmonLoss = loss.salmonLoss();
         }
-        this.playerService.throwExceptionNotEnoughEnergy(data.player(), energyUsed);
-        return energyUsed;
+        return new EnergyAndSalmonLoss(energyUsed, salmonLoss);
     }
 }

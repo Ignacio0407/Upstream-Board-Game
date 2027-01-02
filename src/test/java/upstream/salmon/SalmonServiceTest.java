@@ -24,7 +24,6 @@ import upstream.match.Phase;
 import upstream.tile.TileService;
 import upstream.player.Color;
 import upstream.player.Player;
-import upstream.player.PlayerService;
 import upstream.salmon.dto.SalmonCoordinateDTO;
 import upstream.salmon.dto.SalmonDTO;
 
@@ -37,7 +36,6 @@ class SalmonServiceTest {
 
     @Mock private SalmonRepository salmonRepository;
     @Mock private SalmonMapper salmonMapper;
-    @Mock private PlayerService playerService;
     @Mock private TileService tileService;
     @Mock private SimpMessagingTemplate messagingTemplate;
 

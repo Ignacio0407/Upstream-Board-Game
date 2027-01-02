@@ -36,4 +36,15 @@ class CoordinateTest {
         assertFalse(river.isRightOf(sea));
         assertFalse(river.isAbove(null));
     }
+
+    @Test
+    void testAdjacency() {
+        Coordinate origin = new Coordinate(1, 2);
+
+        assertTrue(new Coordinate(2, 3).isAdjacent(origin));
+        assertTrue(origin.isAdjacent(origin));
+        assertFalse(new Coordinate(2, 4).isAdjacent(origin));
+        assertFalse(new Coordinate(null, null).isAdjacent(origin));
+        assertFalse(origin.isAdjacent(null));
+    }
 }

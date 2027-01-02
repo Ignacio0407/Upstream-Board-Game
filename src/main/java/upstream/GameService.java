@@ -26,6 +26,7 @@ import upstream.match.dto.CreateMatchRequest;
 import upstream.match.dto.DashboardMatchDTO;
 import upstream.match.dto.MatchDTO;
 import upstream.tile.Tile;
+import upstream.tile.Tile.EnergyAndSalmonLoss;
 import upstream.tile.TileService;
 import upstream.tile.dto.TileCoordinateDTO;
 import upstream.tile.dto.TileDTO;
@@ -479,7 +480,6 @@ public class GameService {
     @Transactional
     public void updateCoordinateBatch(Integer matchId, List<MoveRequest> moves) throws NotValidMoveException, InsufficientEnergyException {
         if (moves == null || moves.isEmpty()) return;
-
         // 1. Initiate data
         Player player = this.findMyPlayer(matchId);
         Match match = player.getMatch();
@@ -493,69 +493,77 @@ public class GameService {
         // 2. Movement logic to each move in the batch (without saving to DB yet, just updating memory)
         for (MoveRequest move : moves) {
             Boolean enterSpawn = Boolean.TRUE.equals(move.enterSpawn);
-
-            Salmon currentSalmon = mySalmons.stream().filter(s -> s.getId().equals(move.salmonId)).findFirst()
-                    .orElseThrow(() -> new NotValidMoveException("Salmon not found or not yours"));
-
+            Salmon currentSalmon = this.salmonService.findMySalmon(mySalmons, move.salmonId);
             // If salmon died in a previous step of this same turn, we ignore the rest of its movements
             if (!currentSalmon.isAlive()) continue;
-
             Coordinate myCoordinate = currentSalmon.getCoordinate();
             Coordinate newCoordinate = new Coordinate(move.x, move.y);
-
+            Boolean isAdjacent = newCoordinate.isAdjacent(myCoordinate);
             Tile myTile = this.tileService.findMyTile(tiles, myCoordinate);
             Tile toTravel = this.tileService.findMyTile(tiles, newCoordinate);
-
             Integer energyUsed = 1;
+            Integer salmonLoss = 0;
             Coordinate newCoordinate2 = null;
             Tile toTravel2 = null;
+            MoveContext data = new MoveContext(myTile, toTravel, myCoordinate, newCoordinate, currentSalmon);
 
             if (!enterSpawn) {
-                this.salmonService.throwExceptionsInitial(myCoordinate, newCoordinate, player, toTravel);
-                // --- Movement logic equal to the one in placeTile ---
-                if (myCoordinate == null) {
-                    CoordinateInteger aux = this.salmonService.fromSea(toTravel, currentSalmon, tiles, newCoordinate, player);
-                    newCoordinate2 = aux.coordinate();
-                    energyUsed = aux.energyUsed();
-                    toTravel2 = aux.toTravel();
-                }
-                else if (Math.abs(myCoordinate.x() - newCoordinate.x()) <= 1 && Math.abs(myCoordinate.y() - newCoordinate.y()) <= 1) {
-                    MoveContext data = new MoveContext(myTile, toTravel, myCoordinate, newCoordinate, currentSalmon, player);
-                    if (toTravel.isFull()) {
-                        CoordinateInteger aux = this.salmonService.fromGridFull(tiles, data);
-                        newCoordinate2 = aux.coordinate();
-                        toTravel2 = aux.toTravel();
-                        energyUsed = aux.energyUsed();
-                    }
-                    else
-                        energyUsed = this.salmonService.fromGrid(data);
-                }
-                else
-                    throw new NotValidMoveException("You can only move from 1 to 1");
+                CoordinateInteger movement = this.processNonSpawnMove(tiles, data, isAdjacent);
+                newCoordinate2 = movement.coordinate();
+                energyUsed = movement.energyUsed();
+                salmonLoss = movement.salmonLoss();
+                toTravel2 = movement.toTravel();
             }
             else {
                 match.checkEnterSpawn();
-                MoveContext data = new MoveContext(myTile, null, myCoordinate, newCoordinate, currentSalmon, player);
-                energyUsed = this.salmonService.enterSpawnMovement(data);
+                EnergyAndSalmonLoss loss = this.salmonService.enterSpawnMovement(data);
+                energyUsed = loss.energyLoss();
+                salmonLoss = loss.salmonLoss();
                 newCoordinate2 = new Coordinate(1, 21);
             }
-            // --- Apply results in memory (¡Without doing this.save() here!) ---
-            currentSalmon.setCoordinate(newCoordinate2 != null ? newCoordinate2 : newCoordinate);
-            player.setEnergy(player.getEnergy() - energyUsed);
-            // Sum and remove salmons from tiles so that the next step of the loop sees the updated board
-            if (currentSalmon.isAlive() && !enterSpawn) {
-                Tile finalTile = toTravel2 != null ? toTravel2 : toTravel;
-                finalTile.setSalmonsNumber(finalTile.getSalmonsNumber() + 1);
-            }
+            this.playerService.throwExceptionNotEnoughEnergy(player, energyUsed);
+            this.updateData(data, player, enterSpawn, energyUsed, salmonLoss, newCoordinate2, toTravel2);
         }
-
         // 3. Post movement actions (Herons)
+        this.heronsWhenNoEnergy(player, tiles, mySalmons);
+        // 4. Batch saving to DB and notifications
+        this.batchSaveAndNotification(player, match, tiles, mySalmons);
+    }
+
+    private void updateData(MoveContext data, Player player, Boolean enterSpawn, Integer energyUsed, Integer salmonLoss,
+            Coordinate newCoordinate2, Tile toTravel2) {
+        // --- Apply results in memory (¡Without doing this.save() here!) ---
+        data.salmon().loseSalmons(salmonLoss);
+        data.salmon().setCoordinate(newCoordinate2 != null ? newCoordinate2 : data.newCoordinate());
+        player.setEnergy(player.getEnergy() - energyUsed);
+        // Sum and remove salmons from tiles so that the next step of the loop sees the updated board
+        this.updateDestinationTile(enterSpawn, data.salmon(), data.toTravel(), toTravel2);
+        data.myTile().removeSalmon();
+    }
+
+    private CoordinateInteger processNonSpawnMove (List<Tile> tiles, MoveContext data, Boolean isAdjacent) {
+        this.salmonService.throwExceptionsInitial(data.myCoordinate(), data.newCoordinate());
+        if (data.myCoordinate() == null) {
+            return this.salmonService.fromSea(data.toTravel(), tiles, data.newCoordinate());
+        }
+        if (isAdjacent) {
+            return this.salmonService.fromGrid(tiles, data);
+        }
+        throw new NotValidMoveException("You can only move from 1 to 1");
+    }
+
+    private void updateDestinationTile(Boolean enterSpawn, Salmon currentSalmon, Tile toTravel, Tile toTravel2) {
+        if (currentSalmon.isAlive() && !enterSpawn) {
+            Tile finalTile = toTravel2 != null ? toTravel2 : toTravel;
+            finalTile.setSalmonsNumber(finalTile.getSalmonsNumber() + 1);
+        }
+    }
+
+    private void heronsWhenNoEnergy(Player player, List<Tile> tiles, List<Salmon> mySalmons) {
         if (player.getEnergy() == 0) {
-            List<Salmon> salmonsInRiver = mySalmons.stream().filter(s -> s.isOnRiver() && s.getCoordinate().y() < 20).toList();
+            List<Salmon> salmonsInRiver = mySalmons.stream().filter(s -> s.isOnRiver()).toList();
             this.salmonService.herons(salmonsInRiver, tiles);
         }
-
-        this.batchSaveAndNotification(player, match, tiles, mySalmons);
     }
 
     private void batchSaveAndNotification(Player player, Match match, List<Tile> tiles,
