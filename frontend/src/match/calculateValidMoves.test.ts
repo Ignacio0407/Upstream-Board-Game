@@ -49,6 +49,9 @@ describe('calculateValidMoves', () => {
 
         // myType, myOri, toType, toOri, energyEsperada, salmonLossEsperada, descripción
         const rows: [TileType, number, TileType, number, number, number, string][] = [
+            [TileType.BEAR, 3, TileType.BEAR, 2, 2, 2, 'active Bear jump counts both Bears regardless of destination orientation'],
+            [TileType.BEAR, 0, TileType.BEAR, 2, 1, 0, 'no active jump means no Bear salmon loss'],
+            [TileType.JUMP, 2, TileType.BEAR, 2, 2, 1, 'active Jump origin counts destination Bear regardless of its orientation'],
             [TileType.WATER, 0, TileType.WATER, 0, 1, 0, 'agua sobre agua: coste base, sin pérdidas'],
             [TileType.WATER, 0, TileType.BEAR, 0, 2, 1, 'entrar en oso con salto (orient. 0/1 arriba): +1 energía, -1 salmón'],
             [TileType.WATER, 0, TileType.BEAR, 2, 1, 0, 'entrar en oso SIN salto (orient. no colineal): coste base'],

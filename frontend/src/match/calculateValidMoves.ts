@@ -1,4 +1,4 @@
-import Tile, {isFull} from "../interfaces/Tile";
+import Tile, {calculateJumpSalmonLoss, calculateMoveLoss, Direction, isFull} from "../interfaces/Tile";
 import Salmon from "../interfaces/Salmon";
 import { TileType } from "../interfaces/TileType";
 import { GridCell, GRID_WIDTH, coordToIndex, GRID_HEIGHT } from "./matchUtil";
@@ -6,78 +6,9 @@ import { GridCell, GRID_WIDTH, coordToIndex, GRID_HEIGHT } from "./matchUtil";
 // --- NEW TYPES FOR CLIENT-SIDE PREDICTION ---
 export type ValidMove = { x: number, y: number, energyUsed: number, salmonLoss: number, isJump: boolean, jumpedCoords?: {x: number, y: number} };
 
-type EnergyResult = { energyUsed: number, salmonLoss: number };
-type Direction = 'above' | 'left' | 'right';
-
-interface MovementOrientations {
-    toTravelBear: number[];
-    toTravelJump: number[];
-    myBear: number[];
-    myJump: number[];
-}
-
-const bit = (condition: boolean): number => condition ? 1 : 0;
-
-const hasBearJump = (toTravelType: TileType, toOri: number, o: MovementOrientations): boolean => toTravelType === TileType.BEAR && o.toTravelBear.includes(toOri);
-
-const hasJumpJump = (toTravelType: TileType, toOri: number, o: MovementOrientations): boolean => toTravelType === TileType.JUMP && o.toTravelJump.includes(toOri);
-
-const isOwnJump = (myType: TileType, myOri: number, o: MovementOrientations): boolean => (myType === TileType.BEAR && o.myBear.includes(myOri)) || (myType === TileType.JUMP && o.myJump.includes(myOri));
-
-const ownJumpLoss = (myType: TileType, toTravelType: TileType): number => bit(myType === TileType.BEAR) + bit(toTravelType === TileType.BEAR);
-
-const travelJumpLoss = (myType: TileType, bearHasJump: boolean): number => bit(bearHasJump) + bit(myType === TileType.BEAR);
-
-function calculateMovementEnergy(myType: TileType, toTravelType: TileType, toOri: number, myOri: number, 
-    orientations: MovementOrientations): EnergyResult {
-    const bearHasJump = hasBearJump(toTravelType, toOri, orientations);
-    const jumpHasJump = hasJumpJump(toTravelType, toOri, orientations);
-
-    if (isOwnJump(myType, myOri, orientations)) return { energyUsed: 2, salmonLoss: ownJumpLoss(myType, toTravelType) };
-    if (bearHasJump || jumpHasJump) return { energyUsed: 2, salmonLoss: travelJumpLoss(myType, bearHasJump) };
-    return { energyUsed: 1, salmonLoss: 0 };
-};
-
-const above = (myType: TileType, toTravelType: TileType, toOri: number, myOri: number): EnergyResult =>
-    calculateMovementEnergy(myType, toTravelType, toOri, myOri, {
-        toTravelBear: [0, 1],
-        toTravelJump: [0, 1, 5],
-        myBear: [3, 4],
-        myJump: [2, 3, 4]
-    });
-
-const left = (myType: TileType, toTravelType: TileType, toOri: number, myOri: number): EnergyResult =>
-    calculateMovementEnergy(myType, toTravelType, toOri, myOri, {
-        toTravelBear: [0, 5],
-        toTravelJump: [0, 4, 5],
-        myBear: [2, 3],
-        myJump: [1, 2, 3]
-    });
-
-const right = (myType: TileType, toTravelType: TileType, toOri: number, myOri: number): EnergyResult =>
-    calculateMovementEnergy(myType, toTravelType, toOri, myOri, {
-        toTravelBear: [1, 2],
-        toTravelJump: [0, 1, 2],
-        myBear: [4, 5],
-        myJump: [3, 4, 5]
-    });
-
-const directionEnergy = (
-    direction: Direction,
-    myType: TileType,
-    toTravelType: TileType,
-    toOri: number,
-    myOri: number
-): EnergyResult => {
-    if (direction === 'above') return above(myType, toTravelType, toOri, myOri);
-    if (direction === 'left') return left(myType, toTravelType, toOri, myOri);
-    return right(myType, toTravelType, toOri, myOri);
-};
-
 const fromSea = (
     grid: GridCell[],
-    energy: number,
-    playersNumber: number
+    energy: number
 ): ValidMove[] => {
     const validMoves: ValidMove[] = [];
 
@@ -86,16 +17,13 @@ const fromSea = (
         const toTravel = targetCell?.tile;
         if (!toTravel?.tileType) continue;
 
-        const toTravelType = toTravel.tileType;
-        const toOri = toTravel.orientation;
-
         if (isFull(toTravel)) {
-            const jumpMove = fromSeaFull(grid, targetX, toTravel, toTravelType, energy, playersNumber);
+            const jumpMove = fromSeaFull(grid, targetX, toTravel, energy);
             if (jumpMove) validMoves.push(jumpMove);
             continue;
         }
 
-        const normalMove = fromSeaNormal(targetX, toTravelType, toOri, energy);
+        const normalMove = fromSeaNormal(targetX, toTravel, energy);
         if (normalMove) validMoves.push(normalMove);
     }
 
@@ -106,40 +34,26 @@ const fromSeaFull = (
     grid: GridCell[],
     targetX: number,
     toTravel: Tile,
-    toTravelType: TileType,
-    energy: number,
-    playersNumber: number
+    energy: number
 ): ValidMove | null => {
     if (energy < 3) return null;
 
     const landCell = grid[coordToIndex(targetX, 1)];
     if (!landCell?.tile || isFull(landCell.tile)) return null;
 
-    let salmonLoss = 0;
-    if (toTravelType === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tileType === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tileType === TileType.EAGLE) salmonLoss++;
+    const salmonLoss = calculateJumpSalmonLoss(null, toTravel, landCell.tile);
 
     return { x: targetX, y: 1, energyUsed: 3, salmonLoss, isJump: true, jumpedCoords: { x: targetX, y: 0 } };
 };
 
 const fromSeaNormal = (
     targetX: number,
-    toTravelType: TileType,
-    toOri: number,
+    toTravel: Tile,
     energy: number
 ): ValidMove | null => {
-    let energyUsed = 1;
-    let salmonLoss = 0;
-
-    if (toTravelType === TileType.BEAR && [0, 1].includes(toOri)) {
-        energyUsed = 2;
-        salmonLoss++;
-    } else if (toTravelType === TileType.JUMP && [0, 1, 5].includes(toOri)) {
-        energyUsed = 2;
-    } else if (toTravelType === TileType.EAGLE) {
-        salmonLoss++;
-    }
+    const movementLoss = calculateMoveLoss(toTravel, null, Direction.ABOVE);
+    const energyUsed = movementLoss.energyLoss;
+    const salmonLoss = movementLoss.salmonLoss + Number(toTravel.tileType === TileType.EAGLE);
 
     if (energyUsed > energy) return null;
     return { x: targetX, y: 0, energyUsed, salmonLoss, isJump: false };
@@ -148,9 +62,8 @@ const fromSeaNormal = (
 function fromGridFull(
     grid: GridCell[],
     targetCoords: { targetX: number, targetY: number, dx: number },
-    myType: TileType, toTravelType: TileType,
-    energy: number,
-    playersNumber: number
+    myTile: Tile, toTravel: Tile,
+    energy: number
 ): ValidMove | null {
     const { targetX, targetY, dx } = targetCoords;
     if (energy < 3) return null;
@@ -162,11 +75,7 @@ function fromGridFull(
     const landCell = grid[coordToIndex(landX, landY)];
     if (!landCell?.tile || isFull(landCell.tile)) return null;
 
-    let salmonLoss = 0;
-    if (myType === TileType.BEAR) salmonLoss++;
-    if (toTravelType === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tileType === TileType.BEAR) salmonLoss++;
-    if (landCell.tile.tileType === TileType.EAGLE) salmonLoss++;
+    const salmonLoss = calculateJumpSalmonLoss(myTile, toTravel, landCell.tile);
 
     return { x: landX, y: landY, energyUsed: 3, salmonLoss, isJump: true, jumpedCoords: { x: targetX, y: targetY } };
 };
@@ -174,13 +83,13 @@ function fromGridFull(
 function fromGrid(
     direction: Direction,
     targetCoords: { targetX: number, targetY: number },
-    myType: TileType, toTravelType: TileType,
-    toOri: number, myOri: number,
+    myTile: Tile, toTravel: Tile,
     energy: number
 ): ValidMove | null {
     const { targetX, targetY } = targetCoords;
-    const { energyUsed, salmonLoss: baseLoss } = directionEnergy(direction, myType, toTravelType, toOri, myOri);
-    const salmonLoss = baseLoss + (toTravelType === TileType.EAGLE ? 1 : 0);
+    const movementLoss = calculateMoveLoss(toTravel, myTile, direction);
+    const energyUsed = movementLoss.energyLoss;
+    const salmonLoss = movementLoss.salmonLoss + Number(toTravel.tileType === TileType.EAGLE);
 
     if (energyUsed > energy) return null;
     return { x: targetX, y: targetY, energyUsed, salmonLoss, isJump: false };
@@ -190,10 +99,10 @@ export const calculateValidMoves = (
     salmon: Salmon,
     grid: GridCell[],
     energy: number,
-    playersNumber: number
+    _playersNumber: number
 ): ValidMove[] => {
     if (salmon.coordinate?.y == null) {
-        return fromSea(grid, energy, playersNumber);
+        return fromSea(grid, energy);
     }
 
     const { x: myX, y: myY } = salmon.coordinate;
@@ -203,9 +112,9 @@ export const calculateValidMoves = (
 
     const validMoves: ValidMove[] = [];
     const directions: { dx: number, dy: number, type: Direction }[] = [
-        { dx: 0, dy: 1, type: 'above' },
-        { dx: -1, dy: 1, type: 'left' }, { dx: -1, dy: 0, type: 'left' },
-        { dx: 1, dy: 1, type: 'right' }, { dx: 1, dy: 0, type: 'right' }
+        { dx: 0, dy: 1, type: Direction.ABOVE },
+        { dx: -1, dy: 1, type: Direction.LEFT }, { dx: -1, dy: 0, type: Direction.LEFT },
+        { dx: 1, dy: 1, type: Direction.RIGHT }, { dx: 1, dy: 0, type: Direction.RIGHT }
     ];
 
     directions.forEach(({ dx, dy, type }) => {
@@ -220,16 +129,11 @@ export const calculateValidMoves = (
         const toTravel = targetCell?.tile;
         if (!toTravel?.tileType) return;
 
-        const myType = myTile.tileType;
-        const toTravelType = toTravel.tileType;
-        const myOri = myTile.orientation;
-        const toOri = toTravel.orientation;
-
         let move: ValidMove | null;
         if (isFull(toTravel)) {
-            move = fromGridFull(grid, { targetX, targetY, dx }, myType, toTravelType, energy, playersNumber);
+            move = fromGridFull(grid, { targetX, targetY, dx }, myTile, toTravel, energy);
         } else {
-            move = fromGrid(type, { targetX, targetY }, myType, toTravelType, toOri, myOri, energy);
+            move = fromGrid(type, { targetX, targetY }, myTile, toTravel, energy);
         }
 
         if (move) validMoves.push(move);
