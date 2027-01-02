@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -130,6 +131,57 @@ class PlayerServiceTest {
     @Test
     void shouldReturnFalseWhenNoSalmons() {
         assertThat(playerService.checkPlayerFinished(Collections.emptyList())).isFalse();
+    }
+
+    @Test
+    void shouldUpdatePlayerStatusesFromPreloadedSalmonCoordinates() {
+        Player deadPlayer = players.get(0);
+        Player finishedPlayer = players.get(1);
+        Player activePlayer = players.get(2);
+        deadPlayer.setAlive(true);
+        deadPlayer.setEnergy(4);
+        finishedPlayer.setAlive(true);
+        finishedPlayer.setEnergy(3);
+        activePlayer.setAlive(true);
+        activePlayer.setEnergy(2);
+
+        Map<Integer, List<SalmonCoordinateDTO>> salmonsByPlayerId = Map.of(
+                deadPlayer.getId(), Collections.emptyList(),
+                finishedPlayer.getId(), List.of(new SalmonCoordinateDTO(new Coordinate(1, 21))),
+                activePlayer.getId(), List.of(new SalmonCoordinateDTO(new Coordinate(1, 10)))
+        );
+
+        playerService.checkPlayersDeadOrFinished(
+                List.of(deadPlayer, finishedPlayer, activePlayer), salmonsByPlayerId);
+
+        assertThat(deadPlayer.getAlive()).isFalse();
+        assertThat(deadPlayer.getEnergy()).isZero();
+        assertThat(deadPlayer.getPlayerOrder()).isEqualTo(10);
+        assertThat(finishedPlayer.getEnergy()).isZero();
+        assertThat(activePlayer.getAlive()).isTrue();
+        assertThat(activePlayer.getEnergy()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldFindAlivePlayersWithSalmonsInRiverOrSeaFromPreloadedCoordinates() {
+        Player seaPlayer = players.get(0);
+        Player riverPlayer = players.get(1);
+        Player spawnPlayer = players.get(2);
+        Player deadPlayer = players.get(3);
+        seaPlayer.setAlive(true);
+        riverPlayer.setAlive(true);
+        spawnPlayer.setAlive(true);
+        deadPlayer.setAlive(false);
+
+        Map<Integer, List<SalmonCoordinateDTO>> salmonsByPlayerId = Map.of(
+                seaPlayer.getId(), List.of(new SalmonCoordinateDTO(null)),
+                riverPlayer.getId(), List.of(new SalmonCoordinateDTO(new Coordinate(1, 10))),
+                spawnPlayer.getId(), List.of(new SalmonCoordinateDTO(new Coordinate(1, 21))),
+                deadPlayer.getId(), List.of(new SalmonCoordinateDTO(new Coordinate(1, 10)))
+        );
+
+        assertThat(playerService.findAlivePlayersWithSalmonsInRiverOrSea(
+                players, salmonsByPlayerId)).containsExactly(seaPlayer, riverPlayer);
     }
 
     // ── checkPlayerIsDead ─────────────────────────────────────────────────────

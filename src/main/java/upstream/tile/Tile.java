@@ -84,6 +84,14 @@ public class Tile extends BaseEntity {
         return TileType.HERON.equals(tileType);
     }
 
+    public void decrementCoordinate() {
+        this.setCoordinate(new Coordinate(this.getCoordinate().x(), this.getCoordinate().y()-1));
+    }
+
+    public Boolean isAtRiverBottom() {
+        return this.getCoordinate() != null && this.getCoordinate().y() <= 0;
+    }
+
     public void positionIsOcccupied(Coordinate requestCoordinate) {
         Boolean positionOccupied = requestCoordinate.equals(this.getCoordinate());
         if (positionOccupied)

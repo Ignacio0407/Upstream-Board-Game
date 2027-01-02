@@ -27,6 +27,9 @@ public interface SalmonRepository extends BaseRepository<Salmon, SalmonDTO, Inte
     @Query("SELECT s from Salmon s WHERE s.match.id = :matchId AND s.coordinate.y > 20")
     List<Salmon> findFromGameInSpawn(@Param("matchId") Integer matchId);
 
+    @Query("SELECT s from Salmon s WHERE s.match.id = :matchId AND s.coordinate.y > 20 AND s.coordinate.y < 25")
+    List<Salmon> findFromGameInSpawnExceptLast(@Param("matchId") Integer matchId);
+
     @Query("SELECT new upstream.salmon.dto.SalmonDTO(s.id, s.player.id, s.salmonsNumber, s.spawningNumber, s.coordinate, s.salmonColor, s.match.id) FROM Salmon s WHERE s.match.id = :matchId")
     List<SalmonDTO> findByMatchIdAsDTO(@Param("matchId") Integer matchId);
 

@@ -73,6 +73,10 @@ public class SalmonService extends BaseServiceWithDTO<Salmon, SalmonDTO, Integer
         return this.salmonRepository.findFromGameInSpawn(matchId);
     }
 
+    public List<Salmon> findFromGameInSpawnExceptLast(Integer matchId) {
+        return this.salmonRepository.findFromGameInSpawnExceptLast(matchId);
+    }
+
     public List<SalmonDTO> findFromGameInSpawnDTO(Integer matchId) {
         return this.salmonRepository.findFromGameInSpawnAsDTO(matchId);
     }
@@ -149,6 +153,10 @@ public class SalmonService extends BaseServiceWithDTO<Salmon, SalmonDTO, Integer
             salmons.add(salmon);
         }
         return salmons;
+    }
+
+    public Boolean allSalmonsInSpawn(List<SalmonCoordinateDTO> salmons) {
+        return salmons.stream().allMatch(SalmonCoordinateDTO::isOnSpawn);
     }
 
     public void throwExceptionsInitial(Coordinate myCoordinate, Coordinate newCoordinate) {

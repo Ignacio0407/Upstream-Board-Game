@@ -79,7 +79,7 @@ public class MatchService extends BaseServiceWithDTO<Match, MatchDTO, Integer>{
     }
 
     public Match createMatchWMatchCreator(User u, CreateMatchRequest request) {
-        String name = request.name() != null ? request.name().trim() : "";
+        String name = request.name().trim();
         String password = request.password() != null ? request.password().trim() : "";
         Match m = new Match();
         m.setName(name);
@@ -114,7 +114,7 @@ public class MatchService extends BaseServiceWithDTO<Match, MatchDTO, Integer>{
     }
 
     public void findWinner (Match match, List<Player> players, Map<Player, List<Salmon>> playerSalmonsInSpawn) {
-        if (players == null || players.isEmpty()) return;
+        if (players.isEmpty()) return;
 
         Comparator<Player> winnerComparator = (p1, p2) -> {
             // 1. Highest total points
@@ -143,11 +143,11 @@ public class MatchService extends BaseServiceWithDTO<Match, MatchDTO, Integer>{
 
             // 4. Tie-breaker 3: Highest advanced pieces (comparing Y coordinates ordered from highest to lowest)
             List<Integer> coords1 = salmons1.stream()
-                .map(s -> (s.getCoordinate() != null && s.getCoordinate().y() != null) ? s.getCoordinate().y() : 0)
+                .map(s -> s.getCoordinate().y())
                 .sorted(Comparator.reverseOrder())
                 .toList();
             List<Integer> coords2 = salmons2.stream()
-                .map(s -> (s.getCoordinate() != null && s.getCoordinate().y() != null) ? s.getCoordinate().y() : 0)
+                .map(s -> s.getCoordinate().y())
                 .sorted(Comparator.reverseOrder())
                 .toList();
 
@@ -159,7 +159,7 @@ public class MatchService extends BaseServiceWithDTO<Match, MatchDTO, Integer>{
             }
 
             // 5. Tie-breaker 4 (in 2-player games): The player without the initial player marker wins
-            if (match != null && match.getPlayersNumber() != null && match.getPlayersNumber() == 2 && match.getInitialPlayer() != null) {
+            if (match.getPlayersNumber() != null && match.getPlayersNumber() == 2 && match.getInitialPlayer() != null) {
                 boolean isInitial1 = p1.getId().equals(match.getInitialPlayer().getId());
                 boolean isInitial2 = p2.getId().equals(match.getInitialPlayer().getId());
                 if (isInitial1 != isInitial2) {

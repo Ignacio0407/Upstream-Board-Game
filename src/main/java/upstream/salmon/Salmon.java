@@ -67,4 +67,16 @@ public class Salmon extends BaseEntity{
         return this.getSalmonsNumber() != null && this.getSalmonsNumber() > 0;
     }
 
+    public void decrementCoordinate() {
+        this.setCoordinate(new Coordinate(this.getCoordinate().x(), this.getCoordinate().y()-1));
+    }
+
+    public void incrementCoordinate() {
+        this.setCoordinate(new Coordinate(this.getCoordinate().x(), this.getCoordinate().y()+1));
+    }
+
+    public Boolean isAtRiverBottom() {
+        return this.getCoordinate() != null && this.getCoordinate().y() <= 0;
+    }
+
 }

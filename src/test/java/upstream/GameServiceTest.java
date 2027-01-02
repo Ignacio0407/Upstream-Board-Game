@@ -3,15 +3,19 @@ package upstream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -170,10 +174,12 @@ class GameServiceTest {
         match.setActualPlayer(player1);
         when(matchService.findById(1)).thenReturn(match);
         when(playerService.findById(1)).thenReturn(player1);
-        when(playerService.findAlivePlayersByMatch(1)).thenReturn(List.of(player1, player2));
-        lenient().when(salmonService.findByPlayerIdInRiverAsCoordinateDTO(any()))
-                .thenReturn(List.of(new SalmonCoordinateDTO(new Coordinate(1, 1))));
-        lenient().when(salmonService.findByPlayerIdAsCoordinateDTO(1))
+        when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1, player2));
+        lenient().when(playerService.findAlivePlayersWithSalmonsInRiverOrSea(any(), any()))
+                .thenReturn(List.of(player1, player2));
+        lenient().when(tileService.findByMatchIdNoCoordAsTileCoordinateDTO(1))
+                .thenReturn(Collections.emptyList());
+        lenient().when(salmonService.findByPlayerIdAsCoordinateDTO(any()))
                 .thenReturn(List.of(new SalmonCoordinateDTO(new Coordinate(1, 1))));
     }
 
@@ -334,6 +340,7 @@ class GameServiceTest {
             assertThat(match.getActualPlayer()).isEqualTo(player2);
             assertThat(match.getPhase()).isEqualTo(Phase.TILES);
             assertThat(match.getRound()).isZero();
+            verify(tileService, times(1)).findByMatchIdNoCoordAsTileCoordinateDTO(1);
         }
 
         @Test
@@ -392,6 +399,7 @@ class GameServiceTest {
         void shouldChangeTurnWhenPlayerDies() {
             stubChangePhaseBase(Phase.MOVING, 1);
             when(salmonService.findByPlayerIdAsCoordinateDTO(1)).thenReturn(Collections.emptyList());
+            when(playerService.checkPlayerIsDead(Collections.emptyList())).thenReturn(true);
             when(tileService.findByMatchIdNoCoordAsTileCoordinateDTO(1)).thenReturn(Collections.emptyList());
 
             when(playerService.findAlivePlayersByMatchSortedPlayerOrder(1)).thenReturn(List.of(player2));
@@ -403,7 +411,7 @@ class GameServiceTest {
             gameService.changePhase(1, 1);
 
             assertThat(match.getActualPlayer()).isEqualTo(player2);
-            verify(playerService).setPlayerDead(player1);
+            verify(playerService).markPlayerDead(player1);
         }
 
         @Test
@@ -420,7 +428,7 @@ class GameServiceTest {
             sSpawn.setId(10);
             sSpawn.setCoordinate(new Coordinate(1, 22));
             SalmonDTO spawnDto = new SalmonDTO();
-            when(salmonService.findFromGameInSpawn(1)).thenReturn(List.of(sSpawn));
+            when(salmonService.findFromGameInSpawnExceptLast(1)).thenReturn(List.of(sSpawn));
             when(salmonService.toDTOList(List.of(sSpawn))).thenReturn(List.of(spawnDto));
             when(playerService.findAlivePlayersByMatchSortedPlayerOrder(1)).thenReturn(List.of(player1, player2));
             lenient().when(playerService.findNextPlayer(player1, List.of(player1, player2)))
@@ -430,8 +438,29 @@ class GameServiceTest {
             gameService.changePhase(1, 1);
 
             assertThat(sSpawn.getCoordinate().y()).isEqualTo(23);
-            verify(salmonService).saveAll(List.of(sSpawn));
+            verify(salmonService, times(1)).saveAll(List.of(sSpawn));
+            verify(matchService, times(1)).save(match);
             verify(eventPublisher).publishEvent(new SalmonSpawnUpdateEvent(1, List.of(spawnDto)));
+        }
+
+        @Test
+        void shouldPreserveLateRoundPhaseLogicWhenUnplacedTilesExist() {
+            stubChangePhaseBase(Phase.MOVING, 9);
+            player1.setEnergy(0);
+            player2.setEnergy(0);
+            stubEndRound(List.of(new Tile()), List.of(new Salmon()));
+            when(tileService.findByMatchIdNoCoordAsTileCoordinateDTO(1))
+                    .thenReturn(List.of(new TileCoordinateDTO(1, null)));
+            when(playerService.checkPlayerNoEnergy(player1)).thenReturn(true);
+            when(playerService.findAlivePlayersByMatchSortedPlayerOrder(1))
+                    .thenReturn(List.of(player1, player2));
+            when(playerService.findNextPlayer(player1, List.of(player1, player2)))
+                    .thenReturn(new NextPlayerResult(player2, 1));
+
+            gameService.changePhase(1, 1);
+
+            assertThat(match.getRound()).isEqualTo(10);
+            verify(tileService, times(1)).findByMatchIdNoCoordAsTileCoordinateDTO(1);
         }
 
         @Test
@@ -446,7 +475,11 @@ class GameServiceTest {
             assertThat(match.getPhase()).isEqualTo(Phase.MOVING);
             assertThat(match.getActualPlayer()).isEqualTo(player1);
             assertThat(player1.getEnergy()).isEqualTo(5);
-            verify(playerService).saveAll(List.of(player1, player2));
+            verify(playerService, times(1)).saveAll(List.of(player1, player2));
+            verify(matchService, times(1)).save(match);
+            verify(salmonService, times(1)).findByPlayerIdAsCoordinateDTO(1);
+            verify(salmonService, times(1)).findByPlayerIdAsCoordinateDTO(2);
+            verify(tileService, times(1)).findByMatchIdNoCoordAsTileCoordinateDTO(1);
         }
     }
 
@@ -465,16 +498,18 @@ class GameServiceTest {
             when(tileService.findByMatchIdNoCoordAsTileCoordinateDTO(1)).thenReturn(Collections.emptyList());
 
             Salmon salmonInOcean = new Salmon();
+            salmonInOcean.setPlayer(player1);
+            salmonInOcean.setMatch(match);
             salmonInOcean.setCoordinate(null);
 
-            Salmon salmonInRiver = new Salmon();
-            salmonInRiver.setCoordinate(new Coordinate(1, 1));
-
-            stubEndRound(Collections.emptyList(), List.of(salmonInOcean, salmonInRiver));
+            stubEndRound(Collections.emptyList(), List.of(salmonInOcean));
 
             gameService.changePhase(1, 1);
 
             verify(salmonService).deleteAllInBatch(List.of(salmonInOcean));
+            verify(playerService).checkPlayersDeadOrFinished(
+                    eq(List.of(player1, player2)),
+                    argThat(salmons -> salmons.get(player1.getId()).isEmpty()));
         }
 
         @Test
@@ -487,8 +522,8 @@ class GameServiceTest {
             Tile tileToMove = new Tile(); tileToMove.setCoordinate(new Coordinate(1, 5));
             Tile tileToDelete = new Tile(); tileToDelete.setCoordinate(new Coordinate(1, 0));
 
-            Salmon salmonToMove = new Salmon(); salmonToMove.setCoordinate(new Coordinate(1, 3));
-            Salmon salmonToDelete = new Salmon(); salmonToDelete.setCoordinate(new Coordinate(1, 0));
+            Salmon salmonToMove = new Salmon(); salmonToMove.setPlayer(player1); salmonToMove.setCoordinate(new Coordinate(1, 3));
+            Salmon salmonToDelete = new Salmon(); salmonToDelete.setPlayer(player1); salmonToDelete.setCoordinate(new Coordinate(1, 0));
 
             when(tileService.findByMatchId(1)).thenReturn(List.of(tileToMove, tileToDelete));
             when(salmonService.findAllFromMatch(1)).thenReturn(List.of(salmonToMove, salmonToDelete));
@@ -510,10 +545,10 @@ class GameServiceTest {
             when(tileService.findByMatchIdNoCoordAsTileCoordinateDTO(1)).thenReturn(Collections.emptyList());
 
             Tile oldTile = new Tile(); oldTile.setId(10); oldTile.setCoordinate(new Coordinate(1, 1));
-            Salmon oldSalmon = new Salmon(); oldSalmon.setId(20); oldSalmon.setCoordinate(new Coordinate(1, 1));
+            Salmon oldSalmon = new Salmon(); oldSalmon.setId(20); oldSalmon.setPlayer(player1); oldSalmon.setCoordinate(new Coordinate(1, 1));
 
             Tile validTile = new Tile(); validTile.setId(11); validTile.setCoordinate(new Coordinate(1, 2));
-            Salmon validSalmon = new Salmon(); validSalmon.setId(21); validSalmon.setCoordinate(new Coordinate(1, 2));
+            Salmon validSalmon = new Salmon(); validSalmon.setId(21); validSalmon.setPlayer(player1); validSalmon.setCoordinate(new Coordinate(1, 2));
 
             stubEndRound(List.of(oldTile, validTile), List.of(oldSalmon, validSalmon));
 
@@ -531,7 +566,6 @@ class GameServiceTest {
 
             TileCoordinateDTO dtoNoC = new TileCoordinateDTO(1, null);
             List<TileCoordinateDTO> tNoC = IntStream.range(0, 17).mapToObj(i -> dtoNoC).toList();
-            when(tileService.findByMatchIdNoCoordAsTileCoordinateDTO(1)).thenReturn(tNoC);
 
             Tile tY0 = new Tile();
             tY0.setId(1);
@@ -546,23 +580,28 @@ class GameServiceTest {
             Salmon sY0 = new Salmon();
             sY0.setId(10);
             sY0.setMatch(match);
+            sY0.setPlayer(player1);
             sY0.setCoordinate(new Coordinate(1, 0));
 
             Salmon sY1 = new Salmon();
             sY1.setId(11);
             sY1.setMatch(match);
-            sY1.setCoordinate(new Coordinate(1, 1));
+            sY1.setPlayer(player1);
+            sY1.setCoordinate(new Coordinate(1, 21));
 
             when(salmonService.findAllFromMatch(1)).thenReturn(List.of(sY0, sY1));
-            when(playerService.findPlayersByMatch(1)).thenReturn(List.of(player1));
-
-            ReflectionTestUtils.invokeMethod(gameService, "endRound", match);
+            ReflectionTestUtils.invokeMethod(gameService, "endRound", match, List.of(player1),
+                    tNoC, new HashMap<>(Collections.singletonMap(player1.getId(), Collections.emptyList())));
 
             verify(salmonService).deleteAllInBatch(List.of(sY0));
-            assertThat(sY1.getCoordinate().y()).isZero();
+            assertThat(sY1.getCoordinate().y()).isEqualTo(20);
             verify(tileService).deleteAllInBatch(List.of(tY0));
             assertThat(tY1.getCoordinate().y()).isZero();
             verify(eventPublisher).publishEvent(new TilesAndSalmonsUpdatedEvent(1));
+            verify(playerService).checkPlayersDeadOrFinished(
+                    eq(List.of(player1)),
+                    argThat(salmons -> salmons.get(player1.getId()).get(0).getCoordinate()
+                            .equals(new Coordinate(1, 20))));
         }
     }
 
@@ -604,6 +643,7 @@ class GameServiceTest {
                     ? List.of(new SalmonCoordinateDTO(new Coordinate(1, 21)))
                     : List.of(new SalmonCoordinateDTO(new Coordinate(1, 5)));
             lenient().when(salmonService.findByPlayerIdAsCoordinateDTO(any())).thenReturn(coords);
+            lenient().when(playerService.checkPlayerFinished(coords)).thenReturn(allFinished);
 
             gameService.changePhase(1, 1);
 
@@ -809,42 +849,6 @@ class GameServiceTest {
             verify(matchService).save(match);
             verify(eventPublisher).publishEvent(any(MatchUpdatedEvent.class));
             verify(playerService).deleteById(1);
-        }
-
-        @Test
-        void testCheckPlayerFinishedIsDeadAndDeadOrFinished() {
-            when(salmonService.findByPlayerIdAsCoordinateDTO(1)).thenReturn(List.of(
-                    new SalmonCoordinateDTO(new Coordinate(1, 21)),
-                    new SalmonCoordinateDTO(new Coordinate(2, 23))
-            ));
-            assertThat(gameService.checkPlayerFinished(1)).isTrue();
-            assertThat(gameService.checkPlayerIsDead(1)).isFalse();
-
-            when(salmonService.findByPlayerIdAsCoordinateDTO(1)).thenReturn(Collections.emptyList());
-            assertThat(gameService.checkPlayerFinished(1)).isFalse();
-            assertThat(gameService.checkPlayerIsDead(1)).isTrue();
-
-            when(playerService.checkPlayerIsDead(Collections.emptyList())).thenReturn(true);
-            when(playerService.checkPlayerFinished(Collections.emptyList())).thenReturn(false);
-            gameService.checkPlayersDeadOrFinished(List.of(player1));
-            verify(playerService).setPlayerDead(player1);
-
-            List<SalmonCoordinateDTO> finishedCoords = List.of(new SalmonCoordinateDTO(new Coordinate(1, 22)));
-            when(salmonService.findByPlayerIdAsCoordinateDTO(2)).thenReturn(finishedCoords);
-            when(playerService.checkPlayerIsDead(finishedCoords)).thenReturn(false);
-            when(playerService.checkPlayerFinished(finishedCoords)).thenReturn(true);
-            gameService.checkPlayersDeadOrFinished(List.of(player2));
-            verify(playerService).setPlayerNoEnergy(player2);
-        }
-
-        @Test
-        void testPlayersForChangePhase() {
-            when(playerService.findAlivePlayersByMatch(10)).thenReturn(List.of(player1));
-            when(salmonService.findByPlayerIdInRiverAsCoordinateDTO(1)).thenReturn(List.of(new SalmonCoordinateDTO(null)));
-
-            List<Player> result = gameService.playersForChangePhase(10);
-
-            assertThat(result).containsExactly(player1);
         }
 
         @Test

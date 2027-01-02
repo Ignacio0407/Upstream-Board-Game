@@ -1,6 +1,7 @@
 package upstream.player;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +50,25 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
 
     public List<Player> findAlivePlayersByMatchSortedPlayerOrder(Integer id) {
         return this.playerRepository.findByMatchIdAndAliveTrueOrderByPlayerOrderAsc(id);
+    }
+
+    public List<Player> findAlivePlayersWithSalmonsInRiverOrSea(List<Player> players,
+            Map<Integer, List<SalmonCoordinateDTO>> salmonsByPlayerId) {
+        return players.stream()
+                .filter(player -> Boolean.TRUE.equals(player.getAlive()))
+                .filter(player -> salmonsByPlayerId.get(player.getId()).stream()
+                        .anyMatch(salmon -> salmon.getCoordinate() == null
+                                || (salmon.getCoordinate().y() != null && salmon.getCoordinate().y() < 20)))
+                .toList();
+    }
+
+    public void checkPlayersDeadOrFinished(List<Player> players,
+            Map<Integer, List<SalmonCoordinateDTO>> salmonsByPlayerId) {
+        for (Player player : players) {
+            List<SalmonCoordinateDTO> salmons = salmonsByPlayerId.get(player.getId());
+            if (Boolean.TRUE.equals(this.checkPlayerIsDead(salmons))) this.markPlayerDead(player);
+            if (Boolean.TRUE.equals(this.checkPlayerFinished(salmons))) this.markPlayerNoEnergy(player);
+        }
     }
 
     @Override
@@ -127,21 +147,29 @@ public class PlayerService extends BaseServiceWithDTO<Player, PlayerDTO, Integer
 
     @Transactional
     public void setPlayerDead(Player player) {
+        this.markPlayerDead(player);
+        this.save(player);
+    }
+
+    public void markPlayerDead(Player player) {
         player.setAlive(false);
         player.setEnergy(0);
         player.setPlayerOrder(10);
-        this.save(player);
     }
 
     @Transactional
     public void setPlayerNoEnergy(Player player) {
-        player.setEnergy(0);
+        this.markPlayerNoEnergy(player);
         this.save(player);
+    }
+
+    public void markPlayerNoEnergy(Player player) {
+        player.setEnergy(0);
     }
 
     @Transactional
     public Boolean checkPlayerFinished(List<SalmonCoordinateDTO> salmons) {
-        return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.getCoordinate() != null && s.isOnSpawn());
+        return !salmons.isEmpty() && salmons.stream().allMatch(s -> s.isOnSpawn());
     }
 
     @Transactional
